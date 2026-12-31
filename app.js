@@ -750,6 +750,11 @@ void main() {
   const galPrev = $('#galPrev');
   const galNext = $('#galNext');
   const resultStage = $('#resultStage');
+  const savedBadge = $('#savedBadge');
+  const deleteShotBtn = $('#deleteShotBtn');
+  const clearAllBtn = $('#clearAllBtn');
+  const confirmModalEl = $('#confirmModal');
+  const restoreToastEl = $('#restoreToast');
 
   loadSettings();
 
@@ -813,6 +818,7 @@ void main() {
   let photoRaw = null;       // 앨범 사진(정규화 캔버스)
   let resultRaw = null;      // 촬영 원본(보정 전, 고해상도)
   let resultItem = null;     // v3.2 연속 촬영 스택에서 연 사진 항목(null이면 기존 경로: 현재 전역 보정값 사용)
+  let resultShot = null;     // v3.3 저장됨 배지·저장 표시 대상(연속 스택 항목 또는 일반 촬영 자동 보관 항목)
   let resultRawSeq = 0;      // 결과가 바뀔 때마다 증가(저장 준비 캐시 키)
   let preparedBlob = null;   // { blob, sig } — 저장/공유용 고해상도 JPEG 미리 만들기
   let prepareTimer = 0, prepareToken = 0;
@@ -1572,9 +1578,11 @@ void main() {
           showShotToast();
           captureBusy = false;
         } else {
+          // v3.3: 일반 촬영(연속 OFF)도 셔터 직후 IndexedDB 임시 보관함에 자동 저장(앱을 닫아도 안 지워짐)
+          const ambient = persistAmbientShot(raw, mirrorAtCapture, snapshotLookParams());
           setTimeout(() => {
             captureBusy = false;
-            openResult(raw, mirrorAtCapture);
+            openResult(raw, mirrorAtCapture, null, ambient);
           }, 150);
         }
       } catch (e) {
@@ -1606,11 +1614,12 @@ void main() {
     }
   }
 
-  function openResult(raw, mirror, item) {
+  function openResult(raw, mirror, item, ambientShot) {
     resultRaw = raw;
     resultRawSeq += 1;
     resultMirror = !!mirror;
     resultItem = item || null;
+    resultShot = item || ambientShot || null;
     state.resultOpen = true;
     state.compare = false;
     compareBadge.hidden = true;
@@ -1637,6 +1646,7 @@ void main() {
     state.resultOpen = false;
     resultRaw = null;
     resultItem = null;
+    resultShot = null;
     if (wasItem) releaseShotCanvas(wasItem);
     toastEl.hidden = true;
     updateGalleryUI();
@@ -1649,11 +1659,104 @@ void main() {
   }
 
   /* ───────────────────────── v3.2 연속 촬영 · 최근 사진 갤러리 ───────────────────────── */
-  const MAX_RECENT = 20;
+  /* v3.3: 찍은 사진은 IndexedDB(beautycam-db · shots)에 즉시 자동 임시 보관 — 앱을 닫아도 폰 기기 안에 남는다.
+     외부 서버 전송 0건(100% 기기 로컬). 상한 30장, 넘치면 가장 오래된 것부터 정리. */
+  const MAX_RECENT = 30;
+  const DB_NAME = 'beautycam-db';
+  const DB_STORE = 'shots';
+  const DB_VERSION = 1;
   const recentShots = [];     // 오래된 순(배열 끝이 가장 최근)
   let recentSeq = 0;
   let galleryToken = 0;
-  let shotToastTimer = 0;
+  let shotToastTimer = 0, restoreToastTimer = 0;
+  let idbPromise = null;
+  let dbChain = Promise.resolve();
+  let dbEpoch = 0;            // 전체 비우기 세대 — 비우기 이전에 시작된 지연 저장이 되살아나지 않게
+  let pendingPersists = 0;
+  let confirmHandler = null;
+
+  function openShotDB() {
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === 'undefined' || !indexedDB) { resolve(null); return; }
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(DB_STORE)) {
+            const st = db.createObjectStore(DB_STORE, { keyPath: 'id', autoIncrement: true });
+            st.createIndex('createdAt', 'createdAt', { unique: false });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+    return idbPromise;
+  }
+
+  function queueDb(fn) {
+    const p = dbChain.then(fn, fn);
+    dbChain = p.then(() => {}, () => {});
+    return p;
+  }
+
+  function dbOp(mode, fn) {
+    return queueDb(async () => {
+      const db = await openShotDB();
+      if (!db) return null;
+      return await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(DB_STORE, mode);
+          const store = tx.objectStore(DB_STORE);
+          let result;
+          const req = fn(store);
+          if (req && typeof req.addEventListener === 'function') req.addEventListener('success', () => { result = req.result; });
+          tx.oncomplete = () => resolve(result === undefined ? true : result);
+          tx.onerror = () => resolve(null);
+          tx.onabort = () => resolve(null);
+        } catch (e) { resolve(null); }
+      });
+    });
+  }
+
+  function dbUpdateShot(item, patch) {
+    if (!item || item.dbKey == null) return Promise.resolve(null);
+    return dbOp('readwrite', (store) => {
+      const g = store.get(item.dbKey);
+      g.onsuccess = () => {
+        const rec = g.result;
+        if (!rec) return;
+        Object.assign(rec, patch);
+        store.put(rec);
+      };
+      return g;
+    });
+  }
+
+  function dbDeleteShot(item) {
+    if (!item) return Promise.resolve(null);
+    if (item.dbKey == null) { item._deleted = true; return Promise.resolve(null); }
+    return dbOp('readwrite', (store) => store.delete(item.dbKey));
+  }
+
+  function normalizeShotParams(p) {
+    const src = (p && typeof p === 'object') ? p : {};
+    const adj = Object.assign({}, DEFAULT_ADJ);
+    if (src.adj && typeof src.adj === 'object') {
+      for (const k of Object.keys(DEFAULT_ADJ)) {
+        if (typeof src.adj[k] === 'number' && isFinite(src.adj[k])) adj[k] = src.adj[k];
+      }
+    }
+    return {
+      presetId: (typeof src.presetId === 'string' && PRESETS.some((x) => x.id === src.presetId)) ? src.presetId : 'tone',
+      presetStrength: typeof src.presetStrength === 'number' ? clamp(Math.round(src.presetStrength), 0, 100) : 65,
+      adj,
+      exposure: typeof src.exposure === 'number' ? src.exposure : 0,
+      expHW: !!src.expHW,
+    };
+  }
 
   function showShotToast() {
     if (!shotToast) return;
@@ -1687,30 +1790,141 @@ void main() {
     } catch (e) { return ''; }
   }
 
-  /* 촬영 원본 프레임은 JPEG Blob으로 압축해 보관(메모리 절약). 썬네일은 작은 dataURL로 즉시 반영 */
-  function addRecentShot(raw, mirrorAtCapture, params) {
+  /* v3.3 사진 항목 생성 + IndexedDB 자동 임시 보관(Blob · 썸네일 · 촬영 시각 · 보정 파라미터 · saved)
+     JPEG Blob은 압축해 메모리·DB에 보관하고, 썸네일은 작은 dataURL로 즉시 반영한다. */
+  function persistShot(raw, mirrorAtCapture, params) {
+    const epoch = dbEpoch;
     const item = {
       id: ++recentSeq,
+      dbKey: null,
       w: raw.width, h: raw.height,
       mirror: !!mirrorAtCapture,
       params,
       thumb: makeThumbDataURL(raw),
       blob: null, blobPromise: null, dataUrl: null, rawCanvas: null,
       createdAt: Date.now(),
+      saved: false,
+      _dbReady: null, _deleted: false, _dropped: false, _pTimer: 0,
     };
+    pendingPersists += 1;
     item.blobPromise = canvasToBlobAsync(raw, 'image/jpeg', 0.95).then((blob) => {
+      if (item._dropped || epoch !== dbEpoch) return null;
       if (blob) item.blob = blob;
       else { try { item.dataUrl = raw.toDataURL('image/jpeg', 0.94); } catch (e) { /* ignore */ } }
       return item.blob || item.dataUrl;
     });
+    item._dbReady = item.blobPromise.then(async (data) => {
+      try {
+        if (!data || epoch !== dbEpoch) return null;
+        const rec = {
+          localId: item.id, w: item.w, h: item.h, mirror: !!item.mirror,
+          params: JSON.parse(JSON.stringify(item.params)),
+          thumb: item.thumb, createdAt: item.createdAt, saved: !!item.saved,
+          blob: item.blob || null, dataUrl: item.blob ? null : (item.dataUrl || null),
+        };
+        const key = await dbOp('readwrite', (store) => store.add(rec));
+        if (typeof key !== 'number') return null;
+        item.dbKey = key;
+        if (item._deleted) await dbDeleteShot(item);
+        await trimShotDB();        // DB 전체(일반 촬영 자동 보관 포함) 상한 30장 유지
+        return key;
+      } catch (e) { return null; }
+      finally { pendingPersists = Math.max(0, pendingPersists - 1); }
+    });
+    return item;
+  }
+
+  /* v3.3: IndexedDB 전체 기록이 30장을 넘으면 가장 오래된 것부터 정리(메모리 스택에도 반영) */
+  async function trimShotDB() {
+    const keys = await dbOp('readonly', (store) => store.getAllKeys());
+    if (!Array.isArray(keys) || keys.length <= MAX_RECENT) return;
+    const drop = keys.slice(0, keys.length - MAX_RECENT);
+    await dbOp('readwrite', (store) => { for (const k of drop) store.delete(k); return null; });
+    let changed = false;
+    for (const k of drop) {
+      const idx = recentShots.findIndex((x) => x.dbKey === k);
+      if (idx >= 0) {
+        const it = recentShots[idx];
+        it._dropped = true;
+        releaseShotCanvas(it);
+        recentShots.splice(idx, 1);
+        changed = true;
+      }
+    }
+    if (changed) updateRecentUI();
+  }
+
+  /* 촬영 원본 프레임은 JPEG Blob으로 압축해 보관(메모리 절약). 썬네일은 작은 dataURL로 즉시 반영 */
+  function addRecentShot(raw, mirrorAtCapture, params) {
+    const item = persistShot(raw, mirrorAtCapture, params);
     recentShots.push(item);
     while (recentShots.length > MAX_RECENT) {
       const old = recentShots.shift();
+      old._dropped = true;
       releaseShotCanvas(old);
+      dbDeleteShot(old);
       old.blob = null; old.dataUrl = null; old.blobPromise = null; old.thumb = '';
     }
     updateRecentUI();
     return item;
+  }
+
+  /* v3.3: 연속 촬영 OFF(일반 촬영)에서도 셔터 직후 자동 임시 보관 — 최근 사진 스택에는 넣지 않고 DB에만 보관 */
+  function persistAmbientShot(raw, mirrorAtCapture, params) {
+    return persistShot(raw, mirrorAtCapture, params);
+  }
+
+  /* v3.3: 앱 재실행 시 IndexedDB에서 미삭제 사진 자동 복구 */
+  async function restoreShotsFromDB() {
+    let recs = null;
+    try { recs = await dbOp('readonly', (store) => store.getAll()); } catch (e) { recs = null; }
+    if (!Array.isArray(recs) || !recs.length) return 0;
+    const restored = [];
+    for (const rec of recs) {
+      if (!rec || !rec.thumb || !(rec.w > 0) || !(rec.h > 0)) continue;
+      if (!rec.blob && !rec.dataUrl) continue;
+      restored.push({
+        id: Number(rec.localId) || 0,
+        dbKey: rec.id,
+        w: rec.w, h: rec.h,
+        mirror: !!rec.mirror,
+        params: normalizeShotParams(rec.params),
+        thumb: rec.thumb,
+        blob: rec.blob || null, dataUrl: rec.dataUrl || null,
+        blobPromise: null, rawCanvas: null,
+        createdAt: Number(rec.createdAt) || 0,
+        saved: !!rec.saved,
+        restored: true, _dbReady: null, _deleted: false, _dropped: false, _pTimer: 0,
+      });
+    }
+    if (!restored.length) return 0;
+    restored.sort((a, b) => (a.createdAt - b.createdAt) || (a.dbKey - b.dbKey));
+    const overflow = Math.max(0, restored.length - MAX_RECENT);
+    for (const old of restored.slice(0, overflow)) dbDeleteShot(old);
+    const keep = restored.slice(overflow);
+    for (const it of keep) {
+      if (!(it.id > 0)) it.id = ++recentSeq;
+      else if (it.id > recentSeq) recentSeq = it.id;
+      if (!recentShots.some((x) => x.dbKey === it.dbKey)) recentShots.push(it);
+    }
+    recentShots.sort((a, b) => (a.createdAt - b.createdAt) || ((a.dbKey || 0) - (b.dbKey || 0)));
+    recentSeq = Math.max(recentSeq, recentShots.reduce((m, it) => Math.max(m, it.id), 0));
+    updateRecentUI();
+    const unsaved = recentShots.filter((it) => !it.saved).length;
+    if (recentShots.length && unsaved > 0) showRestoreToast(recentShots.length);
+    return recentShots.length;
+  }
+
+  function showRestoreToast(n) {
+    const el = document.getElementById('restoreToast');
+    if (!el) return;
+    el.textContent = '이전에 찍은 사진 ' + n + '장 보관 중';
+    el.hidden = false;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    clearTimeout(restoreToastTimer);
+    restoreToastTimer = setTimeout(() => { el.hidden = true; }, 2400);
   }
 
   function releaseShotCanvas(item) {
@@ -1800,6 +2014,111 @@ void main() {
       galPrev.disabled = i <= 0;
       galNext.disabled = i >= order.length - 1;
     }
+    // v3.3: '저장됨' 작은 배지 · 개별 삭제 · 전체 비우기(갤러리 사진을 열었을 때만)
+    if (savedBadge) savedBadge.hidden = !(state.resultOpen && !resultModal.hidden && resultShot && resultShot.saved);
+    if (deleteShotBtn) deleteShotBtn.hidden = !open;
+    if (clearAllBtn) clearAllBtn.hidden = !open;
+  }
+
+  /* v3.3: 완성 사진 한 장만 삭제(메모리 + IndexedDB) — 남은 사진이 있으면 이어서 보여 주고, 없으면 닫는다 */
+  function deleteCurrentShot() {
+    if (!resultItem) return false;
+    const item = resultItem;
+    const idx = galleryOrder().indexOf(item);
+    const i = recentShots.indexOf(item);
+    if (i >= 0) recentShots.splice(i, 1);
+    item._dropped = true;
+    releaseShotCanvas(item);
+    dbDeleteShot(item);
+    clearTimeout(item._pTimer); item._pTimer = 0;
+    item.blob = null; item.dataUrl = null; item.blobPromise = null; item.thumb = '';
+    clearTimeout(prepareTimer); prepareTimer = 0; prepareToken += 1; preparedBlob = null;
+    galleryToken += 1;
+    resultItem = null; resultShot = null; resultRaw = null;
+    if (recentShots.length) {
+      const order = galleryOrder();
+      const ni = clamp(idx, 0, order.length - 1);
+      openGalleryAt(ni);          // 가까운 사진을 이어서 보여 줌(모달 유지)
+      updateRecentUI();
+      globalToast('사진을 삭제했어요', 1300);
+      return true;
+    }
+    closeResult();
+    updateRecentUI();
+    globalToast('사진을 삭제했어요', 1300);
+    return true;
+  }
+
+  /* v3.3: 앱 안 확인 모달(confirm() 절대 금지) */
+  function openConfirm(title, message, okText, handler) {
+    const modal = document.getElementById('confirmModal');
+    if (!modal) return;
+    document.getElementById('confirmTitle').textContent = title;
+    document.getElementById('confirmMsg').textContent = message;
+    document.getElementById('confirmOk').textContent = okText || '확인';
+    confirmHandler = handler || null;
+    modal.hidden = false;
+  }
+
+  function closeConfirm() {
+    const modal = document.getElementById('confirmModal');
+    if (modal) modal.hidden = true;
+    confirmHandler = null;
+  }
+
+  function runConfirm() {
+    const h = confirmHandler;
+    closeConfirm();
+    if (typeof h === 'function') h();
+  }
+
+  function requestClearAll() {
+    const total = recentShots.length;
+    const unsaved = recentShots.filter((it) => !it.saved).length;
+    const msg = unsaved > 0
+      ? '아직 저장 안 한 사진이 ' + unsaved + '장 있어요. 그래도 모두 비울까요?'
+      : (total > 0 ? '보관 중인 사진 ' + total + '장을 모두 비울까요?' : '보관 중인 사진이 없어요.');
+    openConfirm('전체 비우기', msg, '전체 비우기', clearAllShots);
+  }
+
+  async function clearAllShots() {
+    dbEpoch += 1;
+    for (const it of recentShots) {
+      it._dropped = true;
+      releaseShotCanvas(it);
+      clearTimeout(it._pTimer); it._pTimer = 0;
+      it.blob = null; it.dataUrl = null; it.blobPromise = null; it.thumb = '';
+    }
+    recentShots.length = 0;
+    clearTimeout(prepareTimer); prepareTimer = 0; prepareToken += 1; preparedBlob = null;
+    galleryToken += 1;
+    await dbOp('readwrite', (store) => store.clear());
+    if (state.resultOpen) {
+      resultItem = null; resultShot = null;
+      closeResult();
+    }
+    updateRecentUI();
+    globalToast('보관 중인 사진을 모두 비웠어요', 1600);
+  }
+
+  /* v3.3: '저장하기'를 누르면 해당 사진 saved: true (배지 표시 + DB 반영) */
+  function markShotSaved(item) {
+    if (!item || item.saved) return;
+    item.saved = true;
+    dbUpdateShot(item, { saved: true });   // 자체 큐(dbOp)로 직렬화 — queueDb로 감싸면 안쪽 dbOp과 서로 기다려 멈춤
+    updateGalleryUI();
+  }
+  function markCurrentShotSaved() { if (resultShot) markShotSaved(resultShot); }
+
+  /* 미세 보정 슬라이더 변경 → 그 사진의 파라미터를 DB에도 반영(디바운스) */
+  function schedulePersistItem(item) {
+    if (!item) return;
+    clearTimeout(item._pTimer);
+    item._pTimer = setTimeout(() => {
+      item._pTimer = 0;
+      const params = JSON.parse(JSON.stringify(item.params));
+      dbUpdateShot(item, { params });
+    }, 200);
   }
 
   async function openGalleryAt(idx) {
@@ -1937,6 +2256,7 @@ void main() {
   let iosSharing = false;
   function shareOrOverlayIOS(blob) {
     if (iosSharing) return;
+    markCurrentShotSaved();
     const filename = makeFilename();
     let file = null;
     try { file = (typeof File === 'function') ? new File([blob], filename, { type: 'image/jpeg' }) : null; } catch (e) { file = null; }
@@ -1993,6 +2313,7 @@ void main() {
     setSaving(true);
     try {
       const blob = await renderResultBlob();
+      markCurrentShotSaved();
       const filename = makeFilename();
       if (mode === 'share') {
         let canShare = false;
@@ -2282,6 +2603,7 @@ void main() {
           else resultItem.params.presetStrength = Math.round(clamp(v, 0, 100));
           paintRange(el, $('#' + t.out), v, t.min, t.max);
           scheduleResultPreview();
+          schedulePersistItem(resultItem);
           return;
         }
         if (t.kind === 'adj') setAdj(t.key, v); else setStrength(v);
@@ -2321,6 +2643,13 @@ void main() {
     if (btnRecent) btnRecent.addEventListener('click', () => openGalleryAt(0));
     if (galPrev) galPrev.addEventListener('click', () => stepGallery(-1));
     if (galNext) galNext.addEventListener('click', () => stepGallery(1));
+    if (deleteShotBtn) deleteShotBtn.addEventListener('click', deleteCurrentShot);
+    if (clearAllBtn) clearAllBtn.addEventListener('click', requestClearAll);
+    const confirmCancelBtn = $('#confirmCancel');
+    const confirmOkBtn = $('#confirmOk');
+    if (confirmCancelBtn) confirmCancelBtn.addEventListener('click', closeConfirm);
+    if (confirmOkBtn) confirmOkBtn.addEventListener('click', runConfirm);
+    if (confirmModalEl) confirmModalEl.addEventListener('click', (e) => { if (e.target === confirmModalEl) closeConfirm(); });
 
     // v3.2 최근 사진 갤러리 좌우 스와이프(사진 영역에서 손가락을 좌우로)
     let swipeX = 0, swipeY = 0, swipeOn = false;
@@ -2384,7 +2713,8 @@ void main() {
     // 키보드: Esc로 모달 닫기
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (iosSaveOverlay && !iosSaveOverlay.hidden) closeIOSSaveOverlay();
+        if (confirmModalEl && !confirmModalEl.hidden) closeConfirm();
+        else if (iosSaveOverlay && !iosSaveOverlay.hidden) closeIOSSaveOverlay();
         else if (!resultModal.hidden) closeResult();
         else if (!helpModal.hidden) helpModal.hidden = true;
       }
@@ -2435,9 +2765,10 @@ void main() {
       cameraReady: state.cameraReady, resultOpen: state.resultOpen,
       continuous: state.continuous, recentCount: recentShots.length, resultItemId: resultItem ? resultItem.id : null,
       galleryIndex: resultItem ? galleryOrder().indexOf(resultItem) : -1,
+      resultSaved: !!(resultShot && resultShot.saved), recentUnsaved: recentShots.filter((it) => !it.saved).length,
     })); },
     get recent() { return recentShots.map((it) => ({ id: it.id, w: it.w, h: it.h, thumb: !!it.thumb, hasBlob: !!it.blob, mirror: it.mirror,
-      rawCached: !!it.rawCanvas, params: JSON.parse(JSON.stringify(it.params)) })); },
+      saved: !!it.saved, dbKey: it.dbKey, rawCached: !!it.rawCanvas, params: JSON.parse(JSON.stringify(it.params)) })); },
     get isWebGL() { return !!rendererA.isWebGL; },
     get isIOS() { return IS_IOS; },
     get savePrepared() { return !!(resultRaw && preparedBlob && preparedBlob.sig === resultSignature()); },
@@ -2452,7 +2783,25 @@ void main() {
     renderNow,
     selectPreset, setAdj, setStrength, resetAll, setMirror, setGrid, setTimer, switchTab, setCompare,
     setSheet, setFit, cycleTimer, setRatio, setFlashMode, setZoom, setExposure, setLevel, setShutterSound,
-    setContinuous, openGalleryAt, stepGallery,
+    setContinuous, openGalleryAt, stepGallery, deleteCurrentShot, requestClearAll, clearAllShots, markCurrentShotSaved,
+    async whenDbIdle() {
+      for (let i = 0; i < 600; i++) {
+        if (pendingPersists === 0) {
+          const c = dbChain;
+          await c;
+          await new Promise((r) => setTimeout(r, 0));
+          if (pendingPersists === 0 && c === dbChain) return true;
+        }
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      return false;
+    },
+    async dbList() {
+      const recs = await dbOp('readonly', (store) => store.getAll());
+      return (Array.isArray(recs) ? recs : []).map((r) => ({ id: r.id, localId: r.localId, saved: !!r.saved, w: r.w, h: r.h,
+        mirror: !!r.mirror, thumb: !!r.thumb, blob: r.blob ? r.blob.size : 0, hasDataUrl: !!r.dataUrl,
+        createdAt: r.createdAt, params: r.params }));
+    },
     openHelp() { helpModal.hidden = false; },
   };
 
@@ -2467,6 +2816,7 @@ void main() {
     registerSW();
     if (state.level) enableOrientation();
     rafId = requestAnimationFrame(loop);
+    restoreShotsFromDB().catch(() => {});
     await startCamera(state.facing);
   }
 

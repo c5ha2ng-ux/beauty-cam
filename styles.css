@@ -713,6 +713,83 @@ input[type="range"]::-moz-range-thumb {
   color: #fff;
 }
 
+/* v3.3: 재실행 시 자동 복구 안내 토스트 (상단 중앙 · 작고 짧게) */
+.restore-toast {
+  position: fixed;
+  left: 50%; top: calc(var(--safe-top) + 60px);
+  transform: translateX(-50%);
+  z-index: 36;
+  background: rgba(20, 20, 30, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 11.5px; font-weight: 700; letter-spacing: -0.01em;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.restore-toast.pop { animation: shotToastPop 0.22s ease-out; }
+
+/* v3.3: '저장됨' 작은 배지 · 갤러리 도구(삭제 · 전체 비우기) */
+.saved-badge {
+  display: inline-flex; align-items: center;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(70, 200, 120, 0.22);
+  border: 1px solid rgba(110, 230, 160, 0.55);
+  color: #b9f5cf;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.gal-tools {
+  flex: 0 0 auto;
+  display: flex; justify-content: flex-end; gap: 8px;
+  margin-top: 2px;
+}
+.gal-tools .mini-btn { height: 30px; padding: 0 12px; font-size: 12px; }
+.mini-btn.danger {
+  color: #ffc9cf;
+  border-color: rgba(255, 120, 130, 0.45);
+  background: rgba(255, 90, 100, 0.16);
+}
+
+/* v3.3: 앱 안 확인 모달 (전체 비우기) */
+.confirm-modal {
+  position: fixed; inset: 0;
+  z-index: 90;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  background: rgba(6, 6, 12, 0.78);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.confirm-card {
+  width: min(100%, 340px);
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 18px 16px 14px;
+  border-radius: 22px;
+  background: #18171f;
+  border: 1px solid var(--panel-line);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.confirm-title { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; text-align: center; }
+.confirm-msg { font-size: 13.5px; line-height: 1.5; color: #ddd8e6; text-align: center; }
+.confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.confirm-actions .btn-ghost, .confirm-actions .btn-danger {
+  height: 46px; border-radius: 14px;
+  font-size: 14px; font-weight: 800;
+  border: 1px solid transparent;
+  transition: transform 0.1s;
+}
+.btn-danger {
+  background: linear-gradient(135deg, #e5484d 0%, #c93a52 100%);
+  color: #fff;
+}
+.btn-danger:active { transform: scale(0.97); }
+
 /* v3.2 최근 사진 갤러리 (완성 사진 화면 좌우 이동) */
 .gal-count {
   margin-left: auto;
