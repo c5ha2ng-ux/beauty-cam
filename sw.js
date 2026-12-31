@@ -1,5 +1,5 @@
 /* 뷰티캠 서비스워커 — 정적 파일만 캐시 (카메라 스트림·getUserMedia는 건드리지 않음) */
-const CACHE = 'beautycam-v1';
+const CACHE = 'beautycam-v2';
 const ASSETS = [
   './',
   './index.html',

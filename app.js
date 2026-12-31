@@ -57,6 +57,8 @@
     adj: Object.assign({}, DEFAULT_ADJ),
     compare: false,
     tab: 'filter',
+    sheetOpen: false,   // 하단 필터/보정 패널: 평상시 접힘(슬림 탭 바)
+    fit: 'cover',       // 앨범 사진 화면 맞춤: 'cover'(꽉 채우기, 기본) | 'contain'(전체 맞춤)
     cameraReady: false,
     resultOpen: false,
   };
@@ -678,6 +680,10 @@ void main() {
   const tgMirror = $('#tgMirror');
   const tgFlip = $('#tgFlip');
   const tgAlbum = $('#tgAlbum');
+  const dockEl = $('#dock');
+  const panelBodyEl = $('#panelBody');
+  const btnSheet = $('#btnSheet');
+  const fitSeg = $('#fitSeg');
 
   loadSettings();
 
@@ -863,6 +869,15 @@ void main() {
     photoChip.hidden = state.mode !== 'photo';
     shutterBtn.classList.toggle('mode-save', state.mode === 'photo');
     shutterBtn.setAttribute('aria-label', state.mode === 'photo' ? '보정한 사진 완성' : '촬영');
+    // 화면 맞춤(사진 모드): 기본 꽉 채우기(cover), 전체 맞춤이면 contain
+    const contain = state.mode === 'photo' && state.fit === 'contain';
+    viewCanvas.classList.toggle('fit-contain', contain);
+    fitSeg.hidden = state.mode !== 'photo';
+    $$('#fitSeg button').forEach((b) => {
+      const on = b.dataset.fit === state.fit;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
   }
 
   /* ───────────────────────── 조정 액션 ───────────────────────── */
@@ -911,7 +926,7 @@ void main() {
     syncUI();
   }
 
-  function switchTab(name) {
+  function switchTab(name, opts) {
     state.tab = name;
     $$('#tabs .tab').forEach((t) => {
       const on = t.dataset.tab === name;
@@ -919,6 +934,22 @@ void main() {
       t.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     $$('#panelBody .pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + name));
+    if (opts && opts.open) setSheet(true);
+  }
+
+  /* 하단 패널 접기/펼치기 (접힘: 슬림 탭 바만 → 뷰파인더가 화면 대부분을 차지) */
+  function setSheet(open) {
+    state.sheetOpen = !!open;
+    panelBodyEl.hidden = !state.sheetOpen;
+    dockEl.classList.toggle('open', state.sheetOpen);
+    btnSheet.setAttribute('aria-expanded', state.sheetOpen ? 'true' : 'false');
+    btnSheet.setAttribute('aria-label', state.sheetOpen ? '보정 패널 접기' : '보정 패널 펼치기');
+  }
+
+  /* 앨범 사진 화면 맞춤 토글 (저장은 항상 원본 고해상도 그대로) */
+  function setFit(mode) {
+    state.fit = mode === 'contain' ? 'contain' : 'cover';
+    syncUI();
   }
 
   /* ───────────────────────── 토스트 ───────────────────────── */
@@ -1287,6 +1318,7 @@ void main() {
       hideStageMsg();
       photoRaw = raw;
       state.mode = 'photo';
+      state.fit = 'cover';   // 새 사진은 기본 꽉 채우기
       state.compare = false;
       compareBadge.hidden = true;
       btnCompare.classList.remove('active');
@@ -1317,7 +1349,12 @@ void main() {
 
   /* ───────────────────────── 이벤트 바인딩 ───────────────────────── */
   function bindEvents() {
-    $$('#tabs .tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+    $$('#tabs .tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab, { open: true })));
+    btnSheet.addEventListener('click', () => setSheet(!state.sheetOpen));
+    fitSeg.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-fit]');
+      if (b) setFit(b.dataset.fit);
+    });
 
     filterChipsEl.addEventListener('click', (e) => {
       const chip = e.target.closest('.chip');
@@ -1424,7 +1461,8 @@ void main() {
     get state() { return JSON.parse(JSON.stringify({
       mode: state.mode, facing: state.facing, mirror: state.mirror, grid: state.grid, timer: state.timer,
       presetId: state.presetId, presetStrength: state.presetStrength, adj: state.adj,
-      compare: state.compare, tab: state.tab, cameraReady: state.cameraReady, resultOpen: state.resultOpen,
+      compare: state.compare, tab: state.tab, sheetOpen: state.sheetOpen, fit: state.fit,
+      cameraReady: state.cameraReady, resultOpen: state.resultOpen,
     })); },
     get isWebGL() { return !!rendererA.isWebGL; },
     get gpu() { return rendererA.gpu; },
@@ -1436,6 +1474,7 @@ void main() {
     resultDataURL,
     renderNow,
     selectPreset, setAdj, setStrength, resetAll, setMirror, setGrid, setTimer, switchTab, setCompare,
+    setSheet, setFit,
     openHelp() { helpModal.hidden = false; },
   };
 
@@ -1443,6 +1482,7 @@ void main() {
   async function init() {
     buildChips();
     syncUI();
+    setSheet(false);
     bindEvents();
     registerSW();
     rafId = requestAnimationFrame(loop);

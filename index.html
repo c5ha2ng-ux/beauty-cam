@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <title>뷰티캠 — 실시간 보정 카메라</title>
 <meta name="description" content="실시간 피부 보정·톤업·감성 필터 10종이 들어간 무료 뷰티 카메라. 광고 없음, 사진은 서버로 보내지 않고 기기 안에서만 처리돼요.">
-<meta name="theme-color" content="#101018">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,32 +18,7 @@
 <body>
 <div id="app">
 
-  <!-- 상단 바 -->
-  <header id="topBar">
-    <div class="brand" aria-label="뷰티캠">
-      <span class="brand-logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="#fff" d="M12 2.6l2.2 5.6 5.6 2.2-5.6 2.2L12 18.2 9.8 12.6 4.2 10.4l5.6-2.2z"/></svg>
-      </span>
-      <span class="brand-name">뷰티캠</span>
-      <span class="brand-sub">실시간 보정</span>
-    </div>
-    <div class="top-actions">
-      <button id="btnMirror" class="icon-btn active" type="button" aria-label="거울 모드" title="거울 모드" aria-pressed="true">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8.5 6.5L4 12l4.5 5.5z" fill="currentColor" stroke="none"/><path d="M15.5 6.5L20 12l-4.5 5.5z"/></svg>
-      </button>
-      <button id="btnGrid" class="icon-btn" type="button" aria-label="격자 3×3" title="격자 3×3" aria-pressed="false">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg>
-      </button>
-      <button id="btnFlip" class="icon-btn" type="button" aria-label="전·후면 카메라 전환" title="전·후면 전환">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 13.6-4.6L20 6.8"/><path d="M20 3.5v3.6h-3.6"/><path d="M20 15a8 8 0 0 1-13.6 4.6L4 17.2"/><path d="M4 20.5v-3.6h3.6"/></svg>
-      </button>
-      <button id="btnHelp" class="icon-btn" type="button" aria-label="도움말" title="도움말">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.8"/><circle cx="12" cy="16.7" r="1" fill="currentColor" stroke="none"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <!-- 뷰파인더 -->
+  <!-- 풀블리드 뷰파인더 (화면 끝에서 끝까지) -->
   <main id="stage">
     <video id="camVideo" playsinline autoplay muted aria-hidden="true"></video>
     <canvas id="viewCanvas" aria-label="카메라 미리보기"></canvas>
@@ -52,11 +27,6 @@
       <i class="gh" style="top:33.333%"></i><i class="gh" style="top:66.666%"></i>
     </div>
     <div id="flash" aria-hidden="true"></div>
-    <div id="compareBadge" hidden>원본 비교 중</div>
-    <div id="photoChip" hidden>
-      <span class="chip-label">앨범 사진 보정 중</span>
-      <button id="btnBackCam" type="button">카메라로</button>
-    </div>
     <div id="countdown" hidden role="button" aria-label="타이머 취소">
       <span id="countdownNum">3</span>
       <small>화면을 누르면 취소</small>
@@ -74,15 +44,49 @@
     </div>
   </main>
 
-  <!-- 하단 도크 -->
+  <!-- 원본 비교 중 배지 (상단 중앙 · 안전영역) -->
+  <div id="compareBadge" hidden>원본 비교 중</div>
+
+  <!-- 앨범 사진 화면 맞춤 토글 (사진 모드에서만) -->
+  <div id="fitSeg" role="radiogroup" aria-label="사진 화면 맞춤" hidden>
+    <button type="button" data-fit="cover" class="active" role="radio" aria-checked="true">꽉 채우기</button>
+    <button type="button" data-fit="contain" role="radio" aria-checked="false">전체 맞춤</button>
+  </div>
+
+  <!-- 상단 플로팅 글래스 버튼 -->
+  <header id="topBar" aria-label="빠른 도구">
+    <div id="photoChip" hidden>
+      <span class="chip-label">앨범 보정 중</span>
+      <button id="btnBackCam" type="button">카메라로</button>
+    </div>
+    <div class="top-actions">
+      <button id="btnMirror" class="icon-btn active" type="button" aria-label="거울 모드" title="거울 모드" aria-pressed="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M8.5 6.5L4 12l4.5 5.5z" fill="currentColor" stroke="none"/><path d="M15.5 6.5L20 12l-4.5 5.5z"/></svg>
+      </button>
+      <button id="btnGrid" class="icon-btn" type="button" aria-label="격자 3×3" title="격자 3×3" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg>
+      </button>
+      <button id="btnFlip" class="icon-btn" type="button" aria-label="전·후면 카메라 전환" title="전·후면 전환">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 13.6-4.6L20 6.8"/><path d="M20 3.5v3.6h-3.6"/><path d="M20 15a8 8 0 0 1-13.6 4.6L4 17.2"/><path d="M4 20.5v-3.6h3.6"/></svg>
+      </button>
+      <button id="btnHelp" class="icon-btn" type="button" aria-label="도움말" title="도움말">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.8"/><circle cx="12" cy="16.7" r="1" fill="currentColor" stroke="none"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 하단 플로팅 도크 (접힘: 슬림 탭 바 + 셔터 행 / 펼침: 탭 + 패널) -->
   <section id="dock">
     <div id="tabs" role="tablist" aria-label="보정 메뉴">
       <button class="tab active" data-tab="filter" role="tab" aria-selected="true" type="button">필터</button>
       <button class="tab" data-tab="adjust" role="tab" aria-selected="false" type="button">보정</button>
       <button class="tab" data-tab="shot" role="tab" aria-selected="false" type="button">촬영</button>
+      <button id="btnSheet" class="sheet-toggle" type="button" aria-label="보정 패널 펼치기" aria-expanded="false" aria-controls="panelBody">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14.5l6-6 6 6"/></svg>
+      </button>
     </div>
 
-    <div id="panelBody">
+    <div id="panelBody" hidden>
       <!-- 필터 -->
       <div class="pane active" id="pane-filter" role="tabpanel">
         <div id="filterChips" class="chips" role="radiogroup" aria-label="필터 프리셋"></div>
@@ -220,9 +224,11 @@
   </div>
   <div class="help-body">
     <ul class="help-list">
+      <li><b>꽉 찬 화면</b> — 카메라 화면이 폰 화면 끝에서 끝까지 꽉 차게 보여요. 저장되는 사진은 화면에 잘린 부분이 아니라 카메라 원본 그대로예요.</li>
+      <li><b>화면 맞춤</b> — 앨범 사진은 기본으로 화면을 꽉 채우고, <b>전체 맞춤</b>을 누르면 사진 전체가 보여요.</li>
       <li><b>원본 비교</b> — <b>원본</b> 버튼을 꾹 누르고 있는 동안은 보정 전 화면이 보여요.</li>
       <li><b>실시간 보정</b> — 피부 부드럽게·톤업·밝기·따뜻함·대비·선명도·글로우가 카메라 화면에 바로 적용돼요.</li>
-      <li><b>필터 10종</b> — 필터를 고르고 <b>필터 강도</b>로 느낌을 조절하세요.</li>
+      <li><b>필터 10종</b> — 아래 <b>필터</b> 탭을 눌러 패널을 펼치고, 필터를 고르고 <b>필터 강도</b>로 느낌을 조절하세요.</li>
       <li><b>촬영</b> — 타이머(3초/5초), 격자, 전·후면 전환, 거울 모드는 <b>촬영</b> 탭에 있어요.</li>
       <li><b>앨범 사진</b> — 앨범 버튼으로 사진을 불러오면 같은 보정과 비교, 저장을 그대로 쓸 수 있어요.</li>
       <li><b>저장</b> — 결과 화면에서 <b>저장하기</b>(아이폰 공유 시트 → ‘이미지 저장’) 또는 <b>기기 파일로 바로 저장하기</b>를 누르세요.</li>
