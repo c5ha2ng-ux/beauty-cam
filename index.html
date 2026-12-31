@@ -21,12 +21,24 @@
   <!-- 풀블리드 뷰파인더 (화면 끝에서 끝까지) -->
   <main id="stage">
     <video id="camVideo" playsinline autoplay muted aria-hidden="true"></video>
-    <canvas id="viewCanvas" aria-label="카메라 미리보기"></canvas>
-    <div id="gridOverlay" aria-hidden="true">
-      <i class="gv" style="left:33.333%"></i><i class="gv" style="left:66.666%"></i>
-      <i class="gh" style="top:33.333%"></i><i class="gh" style="top:66.666%"></i>
+    <div id="viewBox">
+      <canvas id="viewCanvas" aria-label="카메라 미리보기"></canvas>
+      <div id="gridOverlay" aria-hidden="true">
+        <i class="gv" style="left:33.333%"></i><i class="gv" style="left:66.666%"></i>
+        <i class="gh" style="top:33.333%"></i><i class="gh" style="top:66.666%"></i>
+      </div>
+      <div id="levelIndicator" hidden aria-hidden="true">
+        <i class="lv-line"></i><i class="lv-dot"></i>
+      </div>
+      <div id="focusRing" aria-hidden="true"></div>
+      <div id="exposureStrip" hidden aria-label="노출 보정">
+        <span class="exp-plus" aria-hidden="true">+</span>
+        <div class="exp-track" id="expTrack"><div class="exp-thumb" id="expThumb"></div></div>
+        <span class="exp-minus" aria-hidden="true">−</span>
+      </div>
     </div>
     <div id="flash" aria-hidden="true"></div>
+    <div id="screenFlash" aria-hidden="true"></div>
     <div id="countdown" hidden role="button" aria-label="타이머 취소">
       <span id="countdownNum">3</span>
       <small>화면을 누르면 취소</small>
@@ -55,6 +67,10 @@
 
   <!-- 상단 플로팅 글래스 버튼 -->
   <header id="topBar" aria-label="빠른 도구">
+    <button id="btnTimer" class="timer-btn" type="button" aria-label="타이머 OFF" title="타이머: OFF → 3초 → 5초 → 10초" aria-pressed="false" data-sec="0">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.2" r="7.3"/><path d="M12 9.4v3.8l2.5 1.5"/><path d="M9.5 3.2h5"/><path d="M12 3.2v2.7"/></svg>
+      <span id="timerBadge" class="timer-badge">OFF</span>
+    </button>
     <div id="photoChip" hidden>
       <span class="chip-label">앨범 보정 중</span>
       <button id="btnBackCam" type="button">카메라로</button>
@@ -142,17 +158,42 @@
 
       <!-- 촬영 -->
       <div class="pane" id="pane-shot" role="tabpanel">
-        <div class="seg-row">
+        <div class="seg-row" id="timerRow">
           <span class="pane-title">타이머</span>
           <div class="segmented" id="timerSeg" role="radiogroup" aria-label="타이머">
             <button type="button" data-timer="0" class="active" role="radio" aria-checked="true">끄기</button>
             <button type="button" data-timer="3" role="radio" aria-checked="false">3초</button>
             <button type="button" data-timer="5" role="radio" aria-checked="false">5초</button>
+            <button type="button" data-timer="10" role="radio" aria-checked="false">10초</button>
           </div>
+        </div>
+        <div class="seg-row" id="ratioRow">
+          <span class="pane-title">화면 비율</span>
+          <div class="segmented" id="ratioSeg" role="radiogroup" aria-label="화면 비율">
+            <button type="button" data-ratio="full" class="active" role="radio" aria-checked="true">꽉 차게</button>
+            <button type="button" data-ratio="3:4" role="radio" aria-checked="false">3:4</button>
+            <button type="button" data-ratio="9:16" role="radio" aria-checked="false">9:16</button>
+            <button type="button" data-ratio="1:1" role="radio" aria-checked="false">1:1</button>
+          </div>
+        </div>
+        <div class="seg-row" id="flashRow">
+          <span class="pane-title">플래시</span>
+          <div class="segmented" id="flashSeg" role="radiogroup" aria-label="플래시">
+            <button type="button" data-flash="off" class="active" role="radio" aria-checked="true">OFF</button>
+            <button type="button" data-flash="screen" role="radio" aria-checked="false">화면 플래시</button>
+            <button type="button" data-flash="auto" role="radio" aria-checked="false">자동</button>
+          </div>
+        </div>
+        <div class="slider-row" id="exposureRow">
+          <label for="sldExposure">노출</label>
+          <input type="range" id="sldExposure" min="-2" max="2" step="0.5" value="0" aria-label="노출 보정">
+          <output id="outExposure" for="sldExposure">0</output>
         </div>
         <div class="toggle-grid">
           <button type="button" class="toggle" id="tgGrid" aria-pressed="false">격자 3×3</button>
           <button type="button" class="toggle active" id="tgMirror" aria-pressed="true">거울 모드</button>
+          <button type="button" class="toggle" id="tgLevel" aria-pressed="false">수평 레벨</button>
+          <button type="button" class="toggle active" id="tgSound" aria-pressed="true">셔터음 ON</button>
           <button type="button" class="toggle" id="tgFlip">전·후면 전환</button>
           <button type="button" class="toggle" id="tgAlbum">앨범에서 불러오기</button>
         </div>
@@ -172,6 +213,13 @@
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5V2.6L8.6 6 12 9.4V7a5 5 0 1 1-5 5"/><path d="M12 19v2.4L15.4 18 12 14.6V17a5 5 0 0 1-4.7-3.4"/></svg>
         <span>원본</span>
       </button>
+    </div>
+
+    <!-- 줌 필 (셔터 위 · 도크 상단에 떠 있음) -->
+    <div id="zoomBar" role="radiogroup" aria-label="줌">
+      <button type="button" class="zoom-btn active" data-zoom="1" role="radio" aria-checked="true">1×</button>
+      <button type="button" class="zoom-btn" data-zoom="1.5" role="radio" aria-checked="false">1.5×</button>
+      <button type="button" class="zoom-btn" data-zoom="2" role="radio" aria-checked="false">2×</button>
     </div>
   </section>
 
@@ -212,7 +260,8 @@
     <button id="retakeBtn" class="btn-ghost" type="button">다시 찍기</button>
     <button id="saveBtn" class="btn-primary" type="button">저장하기</button>
   </div>
-  <button id="downloadBtn" class="link-btn" type="button">기기 파일로 바로 저장하기</button>
+  <button id="shareBtn" class="link-btn" type="button">사진 앱 공유</button>
+  <p id="saveHint" class="save-hint">💡 <b>저장하기</b>는 누르는 즉시 이미지로 저장돼요 · 아이폰 <b>사진 앱</b>에 바로 넣으려면 <b>사진 앱 공유</b> → <b>이미지 저장</b></p>
   <div id="toast" class="toast" hidden aria-live="polite"></div>
 </div>
 
@@ -225,13 +274,17 @@
   <div class="help-body">
     <ul class="help-list">
       <li><b>꽉 찬 화면</b> — 카메라 화면이 폰 화면 끝에서 끝까지 꽉 차게 보여요. 저장되는 사진은 화면에 잘린 부분이 아니라 카메라 원본 그대로예요.</li>
-      <li><b>화면 맞춤</b> — 앨범 사진은 기본으로 화면을 꽉 채우고, <b>전체 맞춤</b>을 누르면 사진 전체가 보여요.</li>
+      <li><b>저장하기</b> — 결과 화면에서 <b>저장하기</b>를 누르면 공유 시트 없이 <b>바로 이미지 파일</b>로 저장돼요. 아이폰 <b>사진 앱</b>에 바로 넣고 싶을 때만 아래 작은 <b>사진 앱 공유</b> → <b>이미지 저장</b>을 누르세요.</li>
+      <li><b>타이머</b> — 화면 왼쪽 위 원형 버튼을 누를 때마다 <b>OFF → 3초 → 5초 → 10초</b>로 바뀌어요. 카운트다운 중 화면을 누르면 취소돼요.</li>
+      <li><b>화면 비율</b> — <b>촬영</b> 탭에서 <b>꽉 차게 · 3:4 · 9:16 · 1:1</b>을 고르면 그 비율로 담겨요.</li>
+      <li><b>줌</b> — 셔터 위 <b>1× · 1.5× · 2×</b> 필을 누르거나, 화면을 두 손가락으로 벌려 핀치 줌하세요.</li>
+      <li><b>초점 · 노출</b> — 화면을 톡 누르면 그 자리에 초점 링이 나타나고, 옆의 세로 막대를 위아래로 끌어 노출을 바꿀 수 있어요.</li>
+      <li><b>플래시</b> — <b>촬영</b> 탭에서 <b>OFF · 화면 플래시 · 자동</b>을 고르세요. 화면 플래시는 촬영 직전 화면을 밝은 웜화이트로 비춰요.</li>
+      <li><b>셔터음 · 수평 레벨</b> — <b>촬영</b> 탭에서 셔터음(찰칵·삐)을 켜고 끌 수 있고, 수평 레벨을 켜면 화면 가운데 수평선이 기울기에 맞춰 기울어요.</li>
       <li><b>원본 비교</b> — <b>원본</b> 버튼을 꾹 누르고 있는 동안은 보정 전 화면이 보여요.</li>
       <li><b>실시간 보정</b> — 피부 부드럽게·톤업·밝기·따뜻함·대비·선명도·글로우가 카메라 화면에 바로 적용돼요.</li>
       <li><b>필터 10종</b> — 아래 <b>필터</b> 탭을 눌러 패널을 펼치고, 필터를 고르고 <b>필터 강도</b>로 느낌을 조절하세요.</li>
-      <li><b>촬영</b> — 타이머(3초/5초), 격자, 전·후면 전환, 거울 모드는 <b>촬영</b> 탭에 있어요.</li>
-      <li><b>앨범 사진</b> — 앨범 버튼으로 사진을 불러오면 같은 보정과 비교, 저장을 그대로 쓸 수 있어요.</li>
-      <li><b>저장</b> — 결과 화면에서 <b>저장하기</b>(아이폰 공유 시트 → ‘이미지 저장’) 또는 <b>기기 파일로 바로 저장하기</b>를 누르세요.</li>
+      <li><b>앨범 사진</b> — 앨범 버튼으로 사진을 불러오면 같은 보정과 비교, 저장을 그대로 쓸 수 있어요. 기본 <b>꽉 채우기</b>, 토글로 <b>전체 맞춤</b>.</li>
       <li><b>사진은 안전하게</b> — 광고 없음·무료, 사진은 서버로 보내지 않고 100% 기기 안에서만 처리돼요.</li>
     </ul>
     <p class="install-hint">📲 아이폰 사파리: 아래 <b>공유</b> 버튼 → <b>홈 화면에 추가</b> → 홈 화면의 <b>뷰티캠</b> 아이콘으로 앱처럼 열려요</p>
