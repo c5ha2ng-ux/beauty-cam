@@ -1,0 +1,19 @@
+{
+  "name": "뷰티캠 — 실시간 보정 카메라",
+  "short_name": "뷰티캠",
+  "description": "실시간 피부 보정·톤업·감성 필터 10종이 들어간 무료 뷰티 카메라. 광고 없음, 사진은 서버로 보내지 않고 기기 안에서만 처리돼요.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0b12",
+  "theme_color": "#101018",
+  "categories": ["photo", "lifestyle"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
