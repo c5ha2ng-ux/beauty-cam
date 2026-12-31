@@ -64,4 +64,4 @@
 - WebGL 파이프라인: Bilateral H/V → ¼해상도 브라이트·가우시안 블러(글로우) → 메인 합성(피부 마스크 + 윤곽 보호 + 선명도 + 수동 보정 + 필터 등급)
 - 캡처: 원본 프레임(보정 전)을 보관 → 결과 화면에서 같은 파이프라인으로 미리보기/저장 렌더 → 저장 시 고해상도(최대 4096px, 2회 반복 스무딩)로 재렌더 후 JPEG 0.95
 - v3 캡처 크롭: 디지털 줌(중앙 1/zoom) → 선택 비율(중앙 크롭) 순서. 하드웨어 zoom 사용 시에는 크롭 없이 원본 해상도 그대로
-- 검증: `work/beautycam_tests/run_tests.py`(Playwright) · `verify_live.py`(배포 후 라이브 확인)
+- 검증: `work/beautycam_tests/run_tests.py`(Playwright, 252 항목) · `verify_live.py`(배포 후 라이브 확인, 48 항목) · `verify_live.py`(배포 후 라이브 확인)
