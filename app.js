@@ -24,17 +24,19 @@
   const NEUTRAL_F = { sat: 1, contrast: 0, bright: 0, lift: [0, 0, 0], gain: [1, 1, 1], gamma: 1, mono: 0, fade: 0, grain: 0, vig: 0 };
   const P = (id, name, dot, p) => ({ id, name, dot, p: Object.assign({}, NEUTRAL_F, p || {}) });
 
+  /* v3.4: 필터 톤 재조정 — lift(암부 들뜸)·과한 bright/낮은 gamma(안개 톤)를 걷어내고 선명한 대비 위주로.
+     v3.3까지는 '뽀샤시 톤업' 기본값(lift 0.022 · gamma 0.92 · bright 0.055)이 야간 화면의 블랙을 +28레벨 들어올려 뿌옇게 보였다. */
   const PRESETS = [
     P('orig', '원본', 'linear-gradient(135deg,#8f8fa3,#c9c9d6)', {}),
-    P('natural', '맑은 내추럴', 'linear-gradient(135deg,#7fd4c1,#d9f2c9)', { sat: 1.06, contrast: 0.03, bright: 0.015, gamma: 0.985, lift: [0.004, 0.007, 0.012] }),
-    P('tone', '뽀샤시 톤업', 'linear-gradient(135deg,#ffd3e0,#fff3e6)', { sat: 0.95, contrast: -0.02, bright: 0.055, gamma: 0.92, lift: [0.022, 0.014, 0.020], gain: [1.02, 1.005, 1.0] }),
-    P('peach', '복숭아 생기', 'linear-gradient(135deg,#ff9f8a,#ffd0a8)', { sat: 1.10, contrast: 0.02, bright: 0.03, gamma: 0.96, lift: [0.020, 0.006, 0.008], gain: [1.05, 0.985, 0.975] }),
-    P('kodak', '필름 코닥', 'linear-gradient(135deg,#d8a25e,#6f8f8a)', { sat: 1.08, contrast: 0.10, bright: 0.0, gamma: 1.02, lift: [0.012, 0.020, 0.035], gain: [1.03, 1.0, 0.95], fade: 0.30, grain: 0.55, vig: 0.18 }),
-    P('cool', '시원한 쿨톤', 'linear-gradient(135deg,#7fb6ff,#cfe6ff)', { sat: 0.98, contrast: 0.02, bright: 0.02, gamma: 0.98, lift: [0.0, 0.008, 0.022], gain: [0.965, 1.0, 1.05] }),
-    P('golden', '따뜻한 골든', 'linear-gradient(135deg,#ffb347,#ffd98a)', { sat: 1.05, contrast: 0.03, bright: 0.02, gamma: 1.0, lift: [0.022, 0.012, 0.0], gain: [1.06, 1.02, 0.92] }),
-    P('idphoto', '증명사진 클린', 'linear-gradient(135deg,#e8eef7,#b9c8de)', { sat: 1.04, contrast: 0.05, bright: 0.03, gamma: 0.96, lift: [0.006, 0.008, 0.010] }),
-    P('mono', '흑백 무드', 'linear-gradient(135deg,#5b5b66,#cfcfd6)', { sat: 1.0, contrast: 0.14, bright: 0.01, gamma: 1.02, mono: 1.0, fade: 0.22, grain: 0.4, vig: 0.25 }),
-    P('night', '야경 클리어', 'linear-gradient(135deg,#39406b,#8fa4ff)', { sat: 1.05, contrast: 0.08, bright: 0.075, gamma: 0.87, lift: [0.0, 0.004, 0.012], gain: [0.98, 1.0, 1.06], grain: 0.15 }),
+    P('natural', '맑은 내추럴', 'linear-gradient(135deg,#7fd4c1,#d9f2c9)', { sat: 1.06, contrast: 0.05, bright: 0.008, gamma: 0.985, lift: [0.0008, 0.0025, 0.005] }),
+    P('tone', '뽀샤시 톤업', 'linear-gradient(135deg,#ffd3e0,#fff3e6)', { sat: 1.0, contrast: 0.03, bright: 0.018, gamma: 0.96, lift: [0.004, 0.003, 0.005], gain: [1.02, 1.005, 1.0] }),
+    P('peach', '복숭아 생기', 'linear-gradient(135deg,#ff9f8a,#ffd0a8)', { sat: 1.10, contrast: 0.04, bright: 0.014, gamma: 0.97, lift: [0.006, 0.002, 0.003], gain: [1.05, 0.985, 0.975] }),
+    P('kodak', '필름 코닥', 'linear-gradient(135deg,#d8a25e,#6f8f8a)', { sat: 1.08, contrast: 0.10, bright: 0.0, gamma: 1.02, lift: [0.006, 0.010, 0.018], gain: [1.03, 1.0, 0.95], fade: 0.22, grain: 0.55, vig: 0.18 }),
+    P('cool', '시원한 쿨톤', 'linear-gradient(135deg,#7fb6ff,#cfe6ff)', { sat: 0.98, contrast: 0.04, bright: 0.010, gamma: 0.98, lift: [0.0, 0.004, 0.012], gain: [0.965, 1.0, 1.05] }),
+    P('golden', '따뜻한 골든', 'linear-gradient(135deg,#ffb347,#ffd98a)', { sat: 1.05, contrast: 0.04, bright: 0.010, gamma: 1.0, lift: [0.010, 0.005, 0.0], gain: [1.06, 1.02, 0.92] }),
+    P('idphoto', '증명사진 클린', 'linear-gradient(135deg,#e8eef7,#b9c8de)', { sat: 1.04, contrast: 0.06, bright: 0.018, gamma: 0.97, lift: [0.002, 0.003, 0.004] }),
+    P('mono', '흑백 무드', 'linear-gradient(135deg,#5b5b66,#cfcfd6)', { sat: 1.0, contrast: 0.14, bright: 0.01, gamma: 1.02, mono: 1.0, fade: 0.18, grain: 0.4, vig: 0.25 }),
+    P('night', '야경 클리어', 'linear-gradient(135deg,#39406b,#8fa4ff)', { sat: 1.06, contrast: 0.10, bright: 0.042, gamma: 0.94, lift: [0.0, 0.002, 0.006], gain: [0.98, 1.0, 1.05], grain: 0.12 }),
   ];
 
   function blendFilter(p, k) {
@@ -55,8 +57,13 @@
   }
 
   /* ───────────────────────── 상태 ───────────────────────── */
-  const DEFAULT_ADJ = { smooth: 40, tone: 25, bright: 0, warm: 0, contrast: 0, sharp: 0, glow: 20 };
+  /* v3.4 기본값: 뿌연 톤업·글로우·강한 스무딩을 걷어내고 '살짝 정돈 + 또렷함' 기본.
+     smooth 40→16, tone 25→10, glow 20→0(끔), sharp 0→12(미세 대비 S-커브 + 하이패스), 기본 필터 양산 톤→맑은 내추럴 30 */
+  const DEFAULT_ADJ = { smooth: 16, tone: 10, bright: 0, warm: 0, contrast: 0, sharp: 12, glow: 0 };
+  const DEFAULT_PRESET = 'natural';
+  const DEFAULT_STRENGTH = 30;
   const STORE_KEY = 'beautycam_v1';
+  const STORE_VER = 340;   // v3.4: 이전 버전(v3.3 이하)에 저장된 뿌연 보정값은 버리고 새 기본값으로 시작
   const TIMER_STEPS = [0, 3, 5, 10];
   const RATIOS = { 'full': null, '3:4': [3, 4], '9:16': [9, 16], '1:1': [1, 1] };
   const FLASH_MODES = ['off', 'screen', 'auto'];
@@ -76,8 +83,8 @@
     level: false,       // 수평 레벨 표시
     lastFlashUsed: null,
     focusPoint: null,
-    presetId: 'tone',
-    presetStrength: 65,
+    presetId: DEFAULT_PRESET,
+    presetStrength: DEFAULT_STRENGTH,
     adj: Object.assign({}, DEFAULT_ADJ),
     compare: false,
     tab: 'filter',
@@ -101,12 +108,19 @@
       if (typeof s.shutterSound === 'boolean') state.shutterSound = s.shutterSound;
       if (typeof s.continuous === 'boolean') state.continuous = s.continuous;
       if (typeof s.level === 'boolean') state.level = s.level;
-      if (typeof s.presetId === 'string' && PRESETS.some((p) => p.id === s.presetId)) state.presetId = s.presetId;
-      if (typeof s.presetStrength === 'number') state.presetStrength = clamp(Math.round(s.presetStrength), 0, 100);
-      if (s.adj && typeof s.adj === 'object') {
-        for (const k of Object.keys(DEFAULT_ADJ)) {
-          if (typeof s.adj[k] === 'number' && isFinite(s.adj[k])) state.adj[k] = s.adj[k];
+      // v3.4: 보정값(필터·강도·미세 보정)은 v3.4에서 저장한 경우에만 불러온다.
+      //       v3.3 이하에 저장된 '뽀샤시 65 + 피부 40 + 톤업 25 + 글로우 20'(뿌연 원인)을 그대로 쓰지 않고 새 기본값으로 시작.
+      if (s.v === STORE_VER) {
+        if (typeof s.presetId === 'string' && PRESETS.some((p) => p.id === s.presetId)) state.presetId = s.presetId;
+        if (typeof s.presetStrength === 'number') state.presetStrength = clamp(Math.round(s.presetStrength), 0, 100);
+        if (s.adj && typeof s.adj === 'object') {
+          for (const k of Object.keys(DEFAULT_ADJ)) {
+            if (typeof s.adj[k] === 'number' && isFinite(s.adj[k])) state.adj[k] = s.adj[k];
+          }
         }
+      } else {
+        // 이전 버전 저장값 → 새 기본값으로 즉시 이관 저장(다음 실행부터 v3.4 기본값이 저장본으로 남는다)
+        saveSettings();
       }
     } catch (e) { /* private mode etc. */ }
   }
@@ -117,6 +131,7 @@
       saveTimer = 0;
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify({
+          v: STORE_VER,
           facing: state.facing, mirror: state.mirror, grid: state.grid,
           ratio: state.ratio, flashMode: state.flashMode, shutterSound: state.shutterSound, level: state.level,
           continuous: state.continuous,
@@ -192,8 +207,10 @@ void main() {
   c += texture2D(uTex, uv + uTexel * vec2( 1.0,  1.0)).rgb;
   c *= 0.25;
   float lum = dot(c, vec3(0.299, 0.587, 0.114));
-  float hi = smoothstep(0.42, 0.98, lum);
-  vec3 h = c * (0.35 + 0.65 * hi);
+  // v3.4: 밝은 곳(하이라이트)만 번지게 한다 — 이전에는 어두운 곳도 35%를 그대로 더해
+  //       화면 전체에 안개(암부 들뜸)를 앉혔다.
+  float hi = smoothstep(0.55, 0.98, lum);
+  vec3 h = c * hi;
   gl_FragColor = vec4(h, 1.0);
 }`;
 
@@ -254,31 +271,36 @@ void main() {
   float skin = mCb * mCr * smoothstep(0.10, 0.28, y);
 
   // 윤곽 보호: base와 smooth의 차이가 큰 곳(눈·눈썹·입술 경계)은 덜 섞음
+  // v3.4: 임계값을 낮춰(0.05~0.18) 눈·속눈썹·코선·입술·배경 경계를 더 확실히 지킨다
   float diff = length(base - sm);
-  float edgeKeep = 1.0 - smoothstep(0.10, 0.30, diff);
-  float amt = uSmoothAmt * mix(0.28, 1.0, skin) * mix(0.30, 1.0, edgeKeep);
+  float edgeKeep = 1.0 - smoothstep(0.05, 0.18, diff);
+  float amt = uSmoothAmt * mix(0.18, 1.0, skin) * mix(0.10, 1.0, edgeKeep);
   vec3 col = mix(base, sm, clamp(amt, 0.0, 1.0));
 
-  // 선명도: base - smooth 디테일 성분(윤곽선)을 되살림
-  vec3 detail = clamp(base - sm, vec3(-0.16), vec3(0.16));
-  col += detail * (uSharpAmt * 1.7) * (1.0 - 0.55 * skin);
+  // 선명도: base - smooth 하이패스(윤곽·결)를 되살려 또렷하게
+  //       피부(skin)에서는 세게 되살리지 않아(0.70 보호) 모공·노이즈를 다시 키우지 않고 윤곽·눈·배경만 또렷하게.
+  vec3 detail = clamp(base - sm, vec3(-0.18), vec3(0.18));
+  col += detail * (uSharpAmt * 1.55) * (1.0 - 0.70 * skin);
 
-  // 은은한 글로우 (스크린 블렌드)
+  // 은은한 글로우 (하이라이트에서만 번지는 스크린 블렌드 — 암부는 건드리지 않음)
   if (uGlowAmt > 0.001) {
     vec3 g = clamp(bl * uGlowAmt, 0.0, 1.0);
-    col = 1.0 - (1.0 - clamp(col, 0.0, 1.0)) * (1.0 - g * 0.9);
+    col = 1.0 - (1.0 - clamp(col, 0.0, 1.0)) * (1.0 - g * 0.85);
   }
 
   // 밝기 (노출 정규화)
   col *= exp2(uBright * 0.85);
 
-  // 톤업·화사함 (화사하게 올리고 노란기 살짝 정리)
+  // 톤업·화사함 — v3.4: 중간~밝은 톤만 화사하게 올리고 암부·블랙은 그대로 둔다(들뜸 방지).
+  //       이전에는 (1-c) 전체에 일정량을 더해 검은 머리·배경까지 +0.04씩 하얗게 띄웠다.
   if (uToneUp > 0.001) {
     float t = uToneUp;
     vec3 c = clamp(col, 0.0, 1.0);
-    col += t * 0.16 * (1.0 - c) * vec3(1.0, 0.985, 0.95);
-    col.b += t * 0.018 * (1.0 - clamp(col.b, 0.0, 1.0));
-    col.r += t * 0.010 * (1.0 - clamp(col.r, 0.0, 1.0));
+    float l0 = dot(c, vec3(0.299, 0.587, 0.114));
+    float wt = smoothstep(0.07, 0.50, l0) * (1.0 - 0.70 * smoothstep(0.78, 1.0, l0));
+    col += t * 0.115 * wt * (1.0 - c) * vec3(1.0, 0.985, 0.955);
+    col.b += t * 0.016 * wt * (1.0 - clamp(col.b, 0.0, 1.0));
+    col.r += t * 0.005 * wt * (1.0 - clamp(col.r, 0.0, 1.0));
   }
 
   // 따뜻함 (색온도)
@@ -286,6 +308,16 @@ void main() {
 
   // 대비
   col = (col - 0.5) * (1.0 + 0.75 * uContrast) + 0.5;
+
+  // 또렷하게: 미세 대비 S-커브(선명도 슬라이더 연동) — 블랙은 더 누르고 중간톤·하이라이트는 살짝 올려
+  //       과노출 직전 픽셀은 비율 상한(1.12)으로 막아 하이라이트가 날아가지 않게 한다.
+  if (uSharpAmt > 0.001) {
+    vec3 cc = clamp(col, 0.0, 1.0);
+    float l = dot(cc, vec3(0.299, 0.587, 0.114));
+    float sc = l * l * (3.0 - 2.0 * l);
+    float ratio = clamp(sc / max(l, 0.0005), 0.60, 1.12);
+    col = cc * mix(1.0, ratio, clamp(0.55 * uSharpAmt, 0.0, 1.0));
+  }
 
   // ── 필터 등급 ──
   col = clamp(col, 0.0, 1.0);
@@ -479,10 +511,12 @@ void main() {
         gl.useProgram(this.pBi);
         const ub = this.uBi;
         gl.uniform1i(ub.uTex, 0);
-        gl.uniform1f(ub.uSigmaS, 4.0);
-        gl.uniform1f(ub.uSigmaR, 0.085);
+        // v3.4: 반지름·범위 가중치 대폭 축소(σs 4.0→2.4, σr 0.085→0.060) — 피부 결·잡티만 살짝,
+        //       눈·속눈썹·윤곽·머리카락·배경은 그대로. stepScale을 해상도에 비례시켜(960 기준) 미리보기·저장본 선명도 일치.
+        gl.uniform1f(ub.uSigmaS, 2.4);
+        gl.uniform1f(ub.uSigmaR, 0.060);
         gl.uniform1f(ub.uTaps, 7.0);
-        gl.uniform1f(ub.uStepScale, clamp(Math.max(w, h) / 720, 1.0, 3.0));
+        gl.uniform1f(ub.uStepScale, clamp(Math.max(w, h) / 960, 1.0, 3.6));
         for (let it = 0; it < iterations; it++) {
           const first = it === 0;
           this._bindTarget(this.fH);
@@ -598,8 +632,10 @@ void main() {
       }
 
       const f = look.f;
-      const brightFactor = Math.pow(2, look.bright * 0.85) * (1 + look.tone * 0.10 + f.bright) * (1 + f.fade * 0.04);
-      const contrastPct = Math.max(0.05, (1 + look.contrast * 0.75) * (1 + f.contrast));
+      // v3.4: 톤업은 아래 soft-light 흰색 레이어로만(밝기 배수로 넣으면 암부까지 떠서 뿌옇게 된다)
+      const brightFactor = Math.pow(2, look.bright * 0.85) * (1 + f.bright) * (1 + f.fade * 0.04);
+      // v3.4: 선명도 슬라이더에 미세 대비 S-커브 몫을 반영(WebGL 셰이더와 같은 방향)
+      const contrastPct = Math.max(0.05, (1 + look.contrast * 0.75) * (1 + f.contrast) * (1 + look.sharp * 0.30));
       const satPct = Math.max(0, f.sat * (1 - f.mono));
       const gray = clamp(f.mono, 0, 1);
       let filt = 'brightness(' + brightFactor.toFixed(3) + ') contrast(' + contrastPct.toFixed(3) + ') saturate(' + satPct.toFixed(3) + ')';
@@ -610,7 +646,7 @@ void main() {
       drawSource(filt);
 
       // 스무딩: 블러본을 반투명 합성
-      const blurPx = Math.max(0.1, look.smooth * 3.4 * (w / 720));
+      const blurPx = Math.max(0.1, look.smooth * 2.4 * (w / 720));
       if (look.smooth > 0.001) {
         ctx.save();
         ctx.globalAlpha = look.smooth * 0.72;
@@ -633,7 +669,7 @@ void main() {
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = look.glow * 0.5;
-        drawSource('blur(' + Math.max(6, w * 0.016).toFixed(1) + 'px) brightness(1.28)');
+        drawSource('blur(' + Math.max(6, w * 0.016).toFixed(1) + 'px) brightness(1.12)');
         ctx.restore();
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
@@ -769,8 +805,8 @@ void main() {
       return isFinite(v) && v >= 240 && v <= 1080 ? v : 0;
     } catch (e) { return 0; }
   })();
-  let previewLong = PV_OVERRIDE || (IS_SOFTWARE ? 480 : ((window.devicePixelRatio || 1) >= 2 ? 960 : 720));
-  const PHOTO_PREVIEW_LONG = 960;
+  let previewLong = PV_OVERRIDE || (IS_SOFTWARE ? 480 : ((window.devicePixelRatio || 1) >= 2 ? 1080 : 720));
+  const PHOTO_PREVIEW_LONG = 1080;
 
   /* ───────────────────────── 보정값 → 셰이더 파라미터 ───────────────────────── */
   let resultMirror = false;
@@ -1750,8 +1786,8 @@ void main() {
       }
     }
     return {
-      presetId: (typeof src.presetId === 'string' && PRESETS.some((x) => x.id === src.presetId)) ? src.presetId : 'tone',
-      presetStrength: typeof src.presetStrength === 'number' ? clamp(Math.round(src.presetStrength), 0, 100) : 65,
+      presetId: (typeof src.presetId === 'string' && PRESETS.some((x) => x.id === src.presetId)) ? src.presetId : DEFAULT_PRESET,
+      presetStrength: typeof src.presetStrength === 'number' ? clamp(Math.round(src.presetStrength), 0, 100) : DEFAULT_STRENGTH,
       adj,
       exposure: typeof src.exposure === 'number' ? src.exposure : 0,
       expHW: !!src.expHW,
@@ -2183,7 +2219,9 @@ void main() {
     const w = Math.max(2, Math.round(sw * s)), h = Math.max(2, Math.round(sh * s));
     const look = buildResultLook();
     look.compare = false;
-    rendererB.render(resultRaw, w, h, look, { iterations: 2 });
+    // v3.4: 미리보기와 같은 1회 패스(stepScale이 해상도에 비례하므로 고해상도에서도 같은 선명도) —
+    //       이전에는 2회 반복해 저장본이 미리보기보다 더 뭉개졌다.
+    rendererB.render(resultRaw, w, h, look, { iterations: 1 });
     return await new Promise((resolve, reject) => {
       try {
         rendererB.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/jpeg', 0.95);
