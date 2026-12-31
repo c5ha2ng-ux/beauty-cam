@@ -50,6 +50,7 @@
 - **PWA**: `manifest.json` + 180/192/512 아이콘 + `apple-touch-icon` + 오프라인 캐시 `sw.js` (캐시 키 `beautycam-v6`)
   - v3.2.1부터 HTML·JS·CSS·manifest는 **네트워크 우선**(`cache: 'no-store'`, 실패 시에만 캐시 폴백) · 아이콘만 캐시 우선 — 새 배포가 첫 실행에 바로 반영
   - `index.html`은 `styles.css?v=321` · `app.js?v=321` 버전 쿼리로 불러와 이전 캐시를 건너뜀 · 도움말 맨 아래 `뷰티캠 v3.2.1` 표기
+  - `app.js`는 SW 등록 직후 `reg.update()`로 새 `sw.js`를 즉시 확인(`updateViaCache: 'none'`) · SW 설치 캐시도 `no-store`로 최신 바이트 수집
   - 아이폰 사파리: 공유 → 홈 화면에 추가
 
 ## 기술 메모
@@ -58,4 +59,4 @@
 - WebGL 파이프라인: Bilateral H/V → ¼해상도 브라이트·가우시안 블러(글로우) → 메인 합성(피부 마스크 + 윤곽 보호 + 선명도 + 수동 보정 + 필터 등급)
 - 캡처: 원본 프레임(보정 전)을 보관 → 결과 화면에서 같은 파이프라인으로 미리보기/저장 렌더 → 저장 시 고해상도(최대 4096px, 2회 반복 스무딩)로 재렌더 후 JPEG 0.95
 - v3 캡처 크롭: 디지털 줌(중앙 1/zoom) → 선택 비율(중앙 크롭) 순서. 하드웨어 zoom 사용 시에는 크롭 없이 원본 해상도 그대로
-- 검증: `work/beautycam_tests/run_tests.py`(Playwright, 234 항목) · `verify_live.py`(배포 후 라이브 확인)
+- 검증: `work/beautycam_tests/run_tests.py`(Playwright, 235 항목) · `verify_live.py`(배포 후 라이브 확인)

@@ -2403,7 +2403,10 @@ void main() {
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => { /* ignored */ });
+      // v3.2.1: 새 배포가 첫 실행에 바로 반영되도록 등록 직후 SW 업데이트를 즉시 확인(HTTP 캐시 우회)
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => { /* ignored */ });
     });
   }
 

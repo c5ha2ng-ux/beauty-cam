@@ -18,7 +18,13 @@ const ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(ASSETS))
+      // HTTP 캐시까지 우회(cache: 'no-store')해 설치 시점의 최신 바이트로 채움
+      .then((cache) => Promise.all(ASSETS.map((u) =>
+        fetch(u, { cache: 'no-store' }).then((res) => {
+          if (!res || !res.ok) throw new Error('precache failed: ' + u);
+          return cache.put(u, res);
+        })
+      )))
       .then(() => self.skipWaiting())
   );
 });
