@@ -85,6 +85,7 @@
     fit: 'cover',       // 앨범 사진 화면 맞춤: 'cover'(꽉 채우기, 기본) | 'contain'(전체 맞춤)
     cameraReady: false,
     resultOpen: false,
+    continuous: true,   // v3.2 연속 촬영 모드(기본 ON): 셔터 후에도 카메라 유지 + 최근 사진 스택 / OFF: 촬영 직후 완성 사진 바로 열림
   };
 
   function loadSettings() {
@@ -98,6 +99,7 @@
       if (typeof s.ratio === 'string' && Object.prototype.hasOwnProperty.call(RATIOS, s.ratio)) state.ratio = s.ratio;
       if (typeof s.flashMode === 'string' && FLASH_MODES.includes(s.flashMode)) state.flashMode = s.flashMode;
       if (typeof s.shutterSound === 'boolean') state.shutterSound = s.shutterSound;
+      if (typeof s.continuous === 'boolean') state.continuous = s.continuous;
       if (typeof s.level === 'boolean') state.level = s.level;
       if (typeof s.presetId === 'string' && PRESETS.some((p) => p.id === s.presetId)) state.presetId = s.presetId;
       if (typeof s.presetStrength === 'number') state.presetStrength = clamp(Math.round(s.presetStrength), 0, 100);
@@ -117,6 +119,7 @@
         localStorage.setItem(STORE_KEY, JSON.stringify({
           facing: state.facing, mirror: state.mirror, grid: state.grid,
           ratio: state.ratio, flashMode: state.flashMode, shutterSound: state.shutterSound, level: state.level,
+          continuous: state.continuous,
           presetId: state.presetId, presetStrength: state.presetStrength, adj: state.adj,
         }));
       } catch (e) { /* ignore */ }
@@ -738,6 +741,15 @@ void main() {
   const exposureStrip = $('#exposureStrip');
   const expTrack = $('#expTrack');
   const expThumb = $('#expThumb');
+  const btnRecent = $('#btnRecent');
+  const recentThumb = $('#recentThumb');
+  const recentBadge = $('#recentBadge');
+  const shotToast = $('#shotToast');
+  const tgContinuous = $('#tgContinuous');
+  const galCount = $('#galCount');
+  const galPrev = $('#galPrev');
+  const galNext = $('#galNext');
+  const resultStage = $('#resultStage');
 
   loadSettings();
 
@@ -760,14 +772,15 @@ void main() {
   let zoomHW = false;     // 하드웨어 zoom 적용 중이면 디지털 크롭·CSS 확대를 쓰지 않음
   let expHW = false;      // 하드웨어 exposureCompensation 적용 중이면 룩 밝기에 겹쳐 넣지 않음
 
-  function buildLook(mirrorOverride) {
-    const a = state.adj;
-    const preset = PRESETS.find((p) => p.id === state.presetId) || PRESETS[0];
-    const f = blendFilter(preset.p, state.presetStrength / 100);
+  /* src = { presetId, presetStrength, adj, exposure, expHW } — 연속 촬영 사진은 촬영 시점의 파라미터로 따로 렌더한다 */
+  function buildLookFrom(src, mirrorOverride) {
+    const a = src.adj;
+    const preset = PRESETS.find((p) => p.id === src.presetId) || PRESETS[0];
+    const f = blendFilter(preset.p, src.presetStrength / 100);
     const mirror = mirrorOverride !== undefined ? !!mirrorOverride : (state.mode === 'camera' && state.mirror);
-    const expBias = expHW ? 0 : clamp(state.exposure, -2, 2) * 0.5;
+    const expBias = src.expHW ? 0 : clamp(src.exposure, -2, 2) * 0.5;
     return {
-      compare: !!state.compare,
+      compare: false,
       mirror,
       smooth: clamp(a.smooth / 100, 0, 1),
       tone: clamp(a.tone / 100, 0, 1),
@@ -780,13 +793,35 @@ void main() {
     };
   }
 
+  function buildLook(mirrorOverride) {
+    const look = buildLookFrom({
+      presetId: state.presetId, presetStrength: state.presetStrength, adj: state.adj,
+      exposure: state.exposure, expHW,
+    }, mirrorOverride);
+    look.compare = !!state.compare;
+    return look;
+  }
+
+  function snapshotLookParams() {
+    return {
+      presetId: state.presetId, presetStrength: state.presetStrength,
+      adj: Object.assign({}, state.adj), exposure: state.exposure, expHW: !!expHW,
+    };
+  }
+
   /* ───────────────────────── 미리보기 렌더 ───────────────────────── */
   let photoRaw = null;       // 앨범 사진(정규화 캔버스)
   let resultRaw = null;      // 촬영 원본(보정 전, 고해상도)
+  let resultItem = null;     // v3.2 연속 촬영 스택에서 연 사진 항목(null이면 기존 경로: 현재 전역 보정값 사용)
   let resultRawSeq = 0;      // 결과가 바뀔 때마다 증가(저장 준비 캐시 키)
   let preparedBlob = null;   // { blob, sig } — 저장/공유용 고해상도 JPEG 미리 만들기
   let prepareTimer = 0, prepareToken = 0;
   let photoRaf = 0, resultRaf = 0;
+
+  function buildResultLook() {
+    if (resultItem) return buildLookFrom(resultItem.params, resultItem.mirror);
+    return buildLook(resultMirror);
+  }
 
   function previewDims() {
     if (state.mode === 'photo' && photoRaw) {
@@ -812,7 +847,7 @@ void main() {
     const sw = resultRaw.width, sh = resultRaw.height;
     const s = Math.min(1, 1080 / Math.max(sw, sh));
     const w = Math.max(2, Math.round(sw * s)), h = Math.max(2, Math.round(sh * s));
-    const look = buildLook(resultMirror);
+    const look = buildResultLook();
     look.compare = false;
     rendererB.render(resultRaw, w, h, look, { iterations: 1 });
     resultCanvas.width = rendererB.canvas.width;
@@ -965,6 +1000,12 @@ void main() {
     tgSound.classList.toggle('active', state.shutterSound);
     tgSound.setAttribute('aria-pressed', state.shutterSound ? 'true' : 'false');
     tgSound.textContent = state.shutterSound ? '셔터음 ON' : '셔터음 OFF';
+    // 연속 촬영 모드 토글(기본 ON)
+    if (tgContinuous) {
+      tgContinuous.classList.toggle('active', state.continuous);
+      tgContinuous.setAttribute('aria-pressed', state.continuous ? 'true' : 'false');
+      tgContinuous.textContent = state.continuous ? 'ON' : 'OFF';
+    }
     // 줌 필
     $$('#zoomBar .zoom-btn').forEach((b) => {
       const on = Math.abs(Number(b.dataset.zoom) - state.zoom) < 0.06;
@@ -992,6 +1033,8 @@ void main() {
       b.classList.toggle('active', on);
       b.setAttribute('aria-checked', on ? 'true' : 'false');
     });
+    // 하단 왼쪽: 최근 사진 썸네일(사진이 있으면) ↔ 앨범 버튼(사진이 없거나 앨범 사진 모드)
+    updateRecentUI();
   }
 
   /* ───────────────────────── 조정 액션 ───────────────────────── */
@@ -1523,10 +1566,17 @@ void main() {
         triggerFlash();
         playSound('shutter');
         const mirrorAtCapture = state.mirror;
-        setTimeout(() => {
+        if (state.continuous) {
+          // v3.2 연속 촬영: 카메라·스트림은 절대 멈추지 않고, 촬영 시점 보정 파라미터와 함께 최근 사진 스택에 추가
+          addRecentShot(raw, mirrorAtCapture, snapshotLookParams());
+          showShotToast();
           captureBusy = false;
-          openResult(raw, mirrorAtCapture);
-        }, 150);
+        } else {
+          setTimeout(() => {
+            captureBusy = false;
+            openResult(raw, mirrorAtCapture);
+          }, 150);
+        }
       } catch (e) {
         captureBusy = false;
         screenFlashEl.classList.remove('on');
@@ -1547,23 +1597,31 @@ void main() {
   }
 
   /* ───────────────────────── 결과 모달 ───────────────────────── */
-  function openResult(raw, mirror) {
+  function paintTweakSliders() {
+    for (const t of TWEAKS) {
+      let v;
+      if (resultItem) v = t.kind === 'adj' ? resultItem.params.adj[t.key] : resultItem.params.presetStrength;
+      else v = t.kind === 'adj' ? state.adj[t.key] : state.presetStrength;
+      paintRange($('#' + t.id), $('#' + t.out), v, t.min, t.max);
+    }
+  }
+
+  function openResult(raw, mirror, item) {
     resultRaw = raw;
     resultRawSeq += 1;
     resultMirror = !!mirror;
+    resultItem = item || null;
     state.resultOpen = true;
     state.compare = false;
     compareBadge.hidden = true;
     btnCompare.classList.remove('active');
     hideFocusUI(true);
-    retakeBtn.textContent = state.mode === 'camera' ? '다시 찍기' : '돌아가기';
+    retakeBtn.textContent = (state.mode === 'camera' && !resultItem) ? '다시 찍기' : '돌아가기';
     syncUI();
-    // 미세 보정 UI 동기화
-    for (const t of TWEAKS) {
-      const v = t.kind === 'adj' ? state.adj[t.key] : state.presetStrength;
-      paintRange($('#' + t.id), $('#' + t.out), v, t.min, t.max);
-    }
+    // 미세 보정 UI 동기화(열린 사진의 파라미터 → 없으면 현재 전역 보정값)
+    paintTweakSliders();
     resultModal.hidden = false;
+    updateGalleryUI();
     renderResultPreview();
     schedulePrepareSave(80);
   }
@@ -1573,15 +1631,211 @@ void main() {
     clearTimeout(prepareTimer); prepareTimer = 0;
     prepareToken += 1;
     preparedBlob = null;
+    const wasItem = resultItem;
+    galleryToken += 1;
     resultModal.hidden = true;
     state.resultOpen = false;
     resultRaw = null;
+    resultItem = null;
+    if (wasItem) releaseShotCanvas(wasItem);
     toastEl.hidden = true;
+    updateGalleryUI();
     if (state.mode === 'photo' && photoRaw) {
       renderPhotoPreview();
     } else if (state.mode === 'camera') {
       lastFrameT = 0;
     }
+    syncUI();
+  }
+
+  /* ───────────────────────── v3.2 연속 촬영 · 최근 사진 갤러리 ───────────────────────── */
+  const MAX_RECENT = 20;
+  const recentShots = [];     // 오래된 순(배열 끝이 가장 최근)
+  let recentSeq = 0;
+  let galleryToken = 0;
+  let shotToastTimer = 0;
+
+  function showShotToast() {
+    if (!shotToast) return;
+    shotToast.hidden = false;
+    shotToast.classList.remove('pop');
+    void shotToast.offsetWidth;
+    shotToast.classList.add('pop');
+    clearTimeout(shotToastTimer);
+    shotToastTimer = setTimeout(() => { shotToast.hidden = true; }, 1500);
+  }
+
+  function canvasToBlobAsync(canvas, type, quality) {
+    return new Promise((resolve) => {
+      try {
+        if (typeof canvas.toBlob !== 'function') { resolve(null); return; }
+        canvas.toBlob((b) => resolve(b || null), type, quality);
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  function makeThumbDataURL(raw) {
+    try {
+      const s = 96;
+      const c = document.createElement('canvas');
+      c.width = s; c.height = s;
+      const ctx = c.getContext('2d');
+      const sw = raw.width, sh = raw.height;
+      const side = Math.min(sw, sh);
+      ctx.drawImage(raw, (sw - side) / 2, (sh - side) / 2, side, side, 0, 0, s, s);
+      return c.toDataURL('image/jpeg', 0.78);
+    } catch (e) { return ''; }
+  }
+
+  /* 촬영 원본 프레임은 JPEG Blob으로 압축해 보관(메모리 절약). 썬네일은 작은 dataURL로 즉시 반영 */
+  function addRecentShot(raw, mirrorAtCapture, params) {
+    const item = {
+      id: ++recentSeq,
+      w: raw.width, h: raw.height,
+      mirror: !!mirrorAtCapture,
+      params,
+      thumb: makeThumbDataURL(raw),
+      blob: null, blobPromise: null, dataUrl: null, rawCanvas: null,
+      createdAt: Date.now(),
+    };
+    item.blobPromise = canvasToBlobAsync(raw, 'image/jpeg', 0.95).then((blob) => {
+      if (blob) item.blob = blob;
+      else { try { item.dataUrl = raw.toDataURL('image/jpeg', 0.94); } catch (e) { /* ignore */ } }
+      return item.blob || item.dataUrl;
+    });
+    recentShots.push(item);
+    while (recentShots.length > MAX_RECENT) {
+      const old = recentShots.shift();
+      releaseShotCanvas(old);
+      old.blob = null; old.dataUrl = null; old.blobPromise = null; old.thumb = '';
+    }
+    updateRecentUI();
+    return item;
+  }
+
+  function releaseShotCanvas(item) {
+    if (item && item.rawCanvas) item.rawCanvas = null;
+  }
+
+  function paintShotCanvas(item, img) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth || img.width;
+    c.height = img.naturalHeight || img.height;
+    c.getContext('2d').drawImage(img, 0, 0);
+    item.rawCanvas = c;
+    return c;
+  }
+
+  /* Blob → ObjectURL → 디코딩 캔버스(URL은 즉시 해지해 누적 메모리 방지) */
+  async function ensureShotCanvas(item) {
+    if (item.rawCanvas) return item.rawCanvas;
+    if (item.blobPromise && !item.blob && !item.dataUrl) {
+      try { await item.blobPromise; } catch (e) { /* ignore */ }
+    }
+    let url = '';
+    try {
+      if (item.blob) {
+        url = URL.createObjectURL(item.blob);
+        const img = new Image();
+        img.decoding = 'async';
+        await new Promise((res, rej) => {
+          img.onload = () => res();
+          img.onerror = () => rej(new Error('shot decode failed'));
+          img.src = url;
+        });
+        return paintShotCanvas(item, img);
+      }
+      if (item.dataUrl) {
+        const img = new Image();
+        img.decoding = 'async';
+        await new Promise((res, rej) => {
+          img.onload = () => res();
+          img.onerror = () => rej(new Error('shot decode failed'));
+          img.src = item.dataUrl;
+        });
+        return paintShotCanvas(item, img);
+      }
+    } finally {
+      if (url) { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }
+    }
+    throw new Error('shot data missing');
+  }
+
+  function updateRecentUI() {
+    const hasRecent = recentShots.length > 0;
+    const showRecent = hasRecent && state.mode === 'camera' && !state.resultOpen;
+    if (btnRecent) {
+      btnRecent.hidden = !showRecent;
+      if (showRecent) {
+        const latest = recentShots[recentShots.length - 1];
+        if (latest.thumb && recentThumb.getAttribute('src') !== latest.thumb) recentThumb.src = latest.thumb;
+        recentBadge.textContent = String(recentShots.length);
+        btnRecent.setAttribute('aria-label', '최근 사진 ' + recentShots.length + '장 보기');
+      }
+    }
+    if (btnAlbum) {
+      // 사진이 있으면 왼쪽 자리는 최근 사진 썬네일(앨범은 촬영 탭 '앨범에서 불러오기'와 빈 슬롯에 유지)
+      btnAlbum.hidden = showRecent;
+    }
+  }
+
+  function galleryOrder() { return recentShots.slice().reverse(); }   // 0번 = 가장 최근(1/2)
+
+  function updateGalleryUI() {
+    const open = !!(state.resultOpen && resultItem && !resultModal.hidden);
+    if (galCount) {
+      galCount.hidden = !open;
+      if (open) {
+        const order = galleryOrder();
+        const i = order.indexOf(resultItem);
+        galCount.textContent = ((i < 0 ? 0 : i) + 1) + ' / ' + order.length;
+      }
+    }
+    const multi = open && recentShots.length > 1;
+    if (galPrev) galPrev.hidden = !multi;
+    if (galNext) galNext.hidden = !multi;
+    if (multi) {
+      const order = galleryOrder();
+      const i = order.indexOf(resultItem);
+      galPrev.disabled = i <= 0;
+      galNext.disabled = i >= order.length - 1;
+    }
+  }
+
+  async function openGalleryAt(idx) {
+    const order = galleryOrder();
+    if (!order.length) return;
+    idx = clamp(idx, 0, order.length - 1);
+    const item = order[idx];
+    const token = ++galleryToken;
+    try {
+      const raw = await ensureShotCanvas(item);
+      if (token !== galleryToken) return;
+      const prev = resultItem;
+      if (state.resultOpen && prev && prev !== item) releaseShotCanvas(prev);
+      openResult(raw, item.mirror, item);
+    } catch (e) {
+      if (token !== galleryToken) return;
+      globalToast('사진을 열지 못했어요. 다시 한 번 눌러 주세요.', 1800);
+    }
+  }
+
+  function stepGallery(delta) {
+    if (!resultItem) return;
+    const order = galleryOrder();
+    const i = order.indexOf(resultItem);
+    const ni = i + delta;
+    if (i < 0 || ni < 0 || ni >= order.length) return;
+    openGalleryAt(ni);
+  }
+
+  function setContinuous(on) {
+    state.continuous = !!on;
+    syncUI();
+    saveSettings();
+    globalToast(state.continuous
+      ? '연속 촬영 모드 ON — 계속 찍어도 카메라가 켜져 있어요'
+      : '연속 촬영 모드 OFF — 촬영하면 완성 사진이 바로 열려요', 1600);
   }
 
   function makeFilename() {
@@ -1608,7 +1862,7 @@ void main() {
     const cap = Math.min(4096, rendererB.maxTextureSize || 4096);
     const s = Math.min(1, cap / Math.max(sw, sh));
     const w = Math.max(2, Math.round(sw * s)), h = Math.max(2, Math.round(sh * s));
-    const look = buildLook(resultMirror);
+    const look = buildResultLook();
     look.compare = false;
     rendererB.render(resultRaw, w, h, look, { iterations: 2 });
     return await new Promise((resolve, reject) => {
@@ -1622,6 +1876,10 @@ void main() {
      바로 열 수 있도록, 결과 화면이 뜨거나 보정이 바뀌면 미리 렌더해 둔다. */
   function resultSignature() {
     if (!resultRaw) return '';
+    if (resultItem) {
+      const p = resultItem.params, a = p.adj;
+      return JSON.stringify(['gal', resultItem.id, p.presetId, p.presetStrength, a.smooth, a.tone, a.bright, a.warm, a.contrast, a.sharp, a.glow, resultItem.mirror ? 1 : 0, p.exposure]);
+    }
     const a = state.adj;
     return JSON.stringify([resultRawSeq, state.presetId, state.presetStrength, a.smooth, a.tone, a.bright, a.warm, a.contrast, a.sharp, a.glow, resultMirror ? 1 : 0, state.exposure]);
   }
@@ -2018,6 +2276,14 @@ void main() {
       const el = $('#' + t.id);
       el.addEventListener('input', () => {
         const v = Number(el.value);
+        if (state.resultOpen && resultItem) {
+          // v3.2 연속 촬영 갤러리: 그 사진에만 미세 보정 적용(촬영 시점 파라미터에 반영, 카메라 전역 보정은 유지)
+          if (t.kind === 'adj') resultItem.params.adj[t.key] = Math.round(clamp(v, -50, 100));
+          else resultItem.params.presetStrength = Math.round(clamp(v, 0, 100));
+          paintRange(el, $('#' + t.out), v, t.min, t.max);
+          scheduleResultPreview();
+          return;
+        }
         if (t.kind === 'adj') setAdj(t.key, v); else setStrength(v);
         if (state.resultOpen) scheduleResultPreview();
       });
@@ -2051,6 +2317,23 @@ void main() {
 
     tgLevel.addEventListener('click', () => setLevel(!state.level));
     tgSound.addEventListener('click', () => setShutterSound(!state.shutterSound));
+    if (tgContinuous) tgContinuous.addEventListener('click', () => setContinuous(!state.continuous));
+    if (btnRecent) btnRecent.addEventListener('click', () => openGalleryAt(0));
+    if (galPrev) galPrev.addEventListener('click', () => stepGallery(-1));
+    if (galNext) galNext.addEventListener('click', () => stepGallery(1));
+
+    // v3.2 최근 사진 갤러리 좌우 스와이프(사진 영역에서 손가락을 좌우로)
+    let swipeX = 0, swipeY = 0, swipeOn = false;
+    if (resultStage) {
+      resultStage.addEventListener('pointerdown', (e) => { swipeOn = true; swipeX = e.clientX; swipeY = e.clientY; });
+      resultStage.addEventListener('pointerup', (e) => {
+        if (!swipeOn) return;
+        swipeOn = false;
+        const dx = e.clientX - swipeX, dy = e.clientY - swipeY;
+        if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) stepGallery(dx < 0 ? 1 : -1);
+      });
+      resultStage.addEventListener('pointercancel', () => { swipeOn = false; });
+    }
 
     tgGrid.addEventListener('click', () => setGrid(!state.grid));
     btnGrid.addEventListener('click', () => setGrid(!state.grid));
@@ -2147,7 +2430,11 @@ void main() {
       presetId: state.presetId, presetStrength: state.presetStrength, adj: state.adj,
       compare: state.compare, tab: state.tab, sheetOpen: state.sheetOpen, fit: state.fit,
       cameraReady: state.cameraReady, resultOpen: state.resultOpen,
+      continuous: state.continuous, recentCount: recentShots.length, resultItemId: resultItem ? resultItem.id : null,
+      galleryIndex: resultItem ? galleryOrder().indexOf(resultItem) : -1,
     })); },
+    get recent() { return recentShots.map((it) => ({ id: it.id, w: it.w, h: it.h, thumb: !!it.thumb, hasBlob: !!it.blob, mirror: it.mirror,
+      rawCached: !!it.rawCanvas, params: JSON.parse(JSON.stringify(it.params)) })); },
     get isWebGL() { return !!rendererA.isWebGL; },
     get isIOS() { return IS_IOS; },
     get savePrepared() { return !!(resultRaw && preparedBlob && preparedBlob.sig === resultSignature()); },
@@ -2162,6 +2449,7 @@ void main() {
     renderNow,
     selectPreset, setAdj, setStrength, resetAll, setMirror, setGrid, setTimer, switchTab, setCompare,
     setSheet, setFit, cycleTimer, setRatio, setFlashMode, setZoom, setExposure, setLevel, setShutterSound,
+    setContinuous, openGalleryAt, stepGallery,
     openHelp() { helpModal.hidden = false; },
   };
 
