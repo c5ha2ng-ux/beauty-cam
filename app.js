@@ -8,6 +8,18 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
+  /* 아이폰·아이패드 감지 — iOS에서는 a[download]가 iOS '미리보기' 파일 페이지를 띄우므로 절대 쓰지 않는다 */
+  function isIOSDevice() {
+    try {
+      const ua = navigator.userAgent || '';
+      if (/iPhone|iPad|iPod/i.test(ua)) return true;
+      // iPadOS 13+ 데스크톱 UA(맥이지만 터치 지원)
+      if (/MacIntel/i.test(navigator.platform || '') && (navigator.maxTouchPoints || 0) > 1) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  const IS_IOS = isIOSDevice();
+
   /* ───────────────────────── 필터 프리셋 10종 ───────────────────────── */
   const NEUTRAL_F = { sat: 1, contrast: 0, bright: 0, lift: [0, 0, 0], gain: [1, 1, 1], gamma: 1, mono: 0, fade: 0, grain: 0, vig: 0 };
   const P = (id, name, dot, p) => ({ id, name, dot, p: Object.assign({}, NEUTRAL_F, p || {}) });
@@ -680,6 +692,10 @@ void main() {
   const retakeBtn = $('#retakeBtn');
   const saveBtn = $('#saveBtn');
   const shareBtn = $('#shareBtn');
+  const saveHintEl = $('#saveHint');
+  const iosSaveOverlay = $('#iosSaveOverlay');
+  const iosSaveImg = $('#iosSaveImg');
+  const iosSaveClose = $('#iosSaveClose');
   const toastEl = $('#toast');
   const errorToastEl = $('#errorToast');
   const fileInput = $('#fileInput');
@@ -767,6 +783,9 @@ void main() {
   /* ───────────────────────── 미리보기 렌더 ───────────────────────── */
   let photoRaw = null;       // 앨범 사진(정규화 캔버스)
   let resultRaw = null;      // 촬영 원본(보정 전, 고해상도)
+  let resultRawSeq = 0;      // 결과가 바뀔 때마다 증가(저장 준비 캐시 키)
+  let preparedBlob = null;   // { blob, sig } — 저장/공유용 고해상도 JPEG 미리 만들기
+  let prepareTimer = 0, prepareToken = 0;
   let photoRaf = 0, resultRaf = 0;
 
   function previewDims() {
@@ -807,7 +826,12 @@ void main() {
   }
   function scheduleResultPreview() {
     if (resultRaf) return;
-    resultRaf = requestAnimationFrame(() => { resultRaf = 0; if (state.resultOpen) renderResultPreview(); });
+    resultRaf = requestAnimationFrame(() => {
+      resultRaf = 0;
+      if (!state.resultOpen) return;
+      renderResultPreview();
+      schedulePrepareSave(150);
+    });
   }
 
   function onLookChanged() {
@@ -1525,6 +1549,7 @@ void main() {
   /* ───────────────────────── 결과 모달 ───────────────────────── */
   function openResult(raw, mirror) {
     resultRaw = raw;
+    resultRawSeq += 1;
     resultMirror = !!mirror;
     state.resultOpen = true;
     state.compare = false;
@@ -1540,9 +1565,14 @@ void main() {
     }
     resultModal.hidden = false;
     renderResultPreview();
+    schedulePrepareSave(80);
   }
 
   function closeResult() {
+    closeIOSSaveOverlay();
+    clearTimeout(prepareTimer); prepareTimer = 0;
+    prepareToken += 1;
+    preparedBlob = null;
     resultModal.hidden = true;
     state.resultOpen = false;
     resultRaw = null;
@@ -1588,6 +1618,34 @@ void main() {
     });
   }
 
+  /* 저장용 고해상도 JPEG 미리 준비 — 사용자가 '저장하기'를 누른 그 순간(사용자 제스처 안)에 공유 시트를
+     바로 열 수 있도록, 결과 화면이 뜨거나 보정이 바뀌면 미리 렌더해 둔다. */
+  function resultSignature() {
+    if (!resultRaw) return '';
+    const a = state.adj;
+    return JSON.stringify([resultRawSeq, state.presetId, state.presetStrength, a.smooth, a.tone, a.bright, a.warm, a.contrast, a.sharp, a.glow, resultMirror ? 1 : 0, state.exposure]);
+  }
+
+  function schedulePrepareSave(delay) {
+    if (!resultRaw) return;
+    clearTimeout(prepareTimer);
+    prepareTimer = setTimeout(() => { prepareTimer = 0; prepareResultBlob(); }, delay === undefined ? 150 : delay);
+  }
+
+  async function prepareResultBlob() {
+    if (!resultRaw || !state.resultOpen) return null;
+    const sig = resultSignature();
+    if (preparedBlob && preparedBlob.sig === sig) return preparedBlob.blob;
+    const token = ++prepareToken;
+    try {
+      const blob = await renderResultBlob();
+      if (token !== prepareToken) return null;
+      if (!resultRaw || !state.resultOpen || resultSignature() !== sig) return null;
+      preparedBlob = { blob, sig };
+      return blob;
+    } catch (e) { return null; }
+  }
+
   let saving = false;
   function setSaving(on) {
     saving = on;
@@ -1596,9 +1654,84 @@ void main() {
     saveBtn.textContent = on ? '저장 준비 중…' : '저장하기';
   }
 
-  /* 저장: 기본은 공유 시트 없이 a[download]로 바로 이미지 저장. '사진 앱 공유'는 보조 링크 */
+  /* ── 아이폰/아이패드: 앱 안 롱프레스 저장 오버레이 (절대 '미리보기' 페이지로 넘기지 않음) ── */
+  let iosSaveUrl = '';
+  function openIOSSaveOverlay(blob) {
+    closeIOSSaveOverlay(true);
+    try {
+      iosSaveUrl = URL.createObjectURL(blob);
+      iosSaveImg.src = iosSaveUrl;
+    } catch (e) { /* ignore */ }
+    iosSaveOverlay.hidden = false;
+  }
+  function closeIOSSaveOverlay(keepUrl) {
+    if (!iosSaveOverlay) return;
+    if (!iosSaveOverlay.hidden) iosSaveOverlay.hidden = true;
+    if (!keepUrl && iosSaveUrl) {
+      try { URL.revokeObjectURL(iosSaveUrl); } catch (e) { /* ignore */ }
+      iosSaveUrl = '';
+      try { iosSaveImg.removeAttribute('src'); } catch (e) { /* ignore */ }
+    }
+  }
+
+  /* 아이폰/아이패드 저장: (1) 공유 시트(이미지 저장 1탭) → (2) 공유 시트 미지원 웹뷰면 앱 안 롱프레스 저장 안내.
+     iOS에서는 a[download] blob: 링크를 절대 호출하지 않는다(iOS '미리보기' 파일 페이지가 뜨기 때문). */
+  let iosSharing = false;
+  function shareOrOverlayIOS(blob) {
+    if (iosSharing) return;
+    const filename = makeFilename();
+    let file = null;
+    try { file = (typeof File === 'function') ? new File([blob], filename, { type: 'image/jpeg' }) : null; } catch (e) { file = null; }
+    let canShare = false;
+    try {
+      canShare = !!file
+        && typeof navigator.share === 'function'
+        && typeof navigator.canShare === 'function'
+        && !!navigator.canShare({ files: [file] });
+    } catch (e) { canShare = false; }
+    if (!canShare) {
+      openIOSSaveOverlay(blob);
+      return;
+    }
+    iosSharing = true;
+    toast('공유 시트에서 "이미지 저장"을 누르면 사진 앱에 저장돼요.', 4200);
+    let p = null;
+    try { p = navigator.share({ files: [file], title: '뷰티캠 사진' }); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).then(() => {
+      iosSharing = false;   // 사용자가 시트를 닫음(저장 또는 취소) → 결과 화면 그대로 유지
+    }).catch((err) => {
+      iosSharing = false;
+      if (err && err.name === 'AbortError') return;   // 사용자가 시트를 닫음
+      openIOSSaveOverlay(blob);                      // 그 밖의 오류 → 앱 안 롱프레스 저장 안내
+    });
+  }
+
+  function onSaveIOS() {
+    if (saving || iosSharing || !resultRaw) return;
+    const sig = resultSignature();
+    if (preparedBlob && preparedBlob.sig === sig) {
+      // 이미 만들어 둔 blob → 사용자 탭과 같은 실행 안에서 즉시 공유 시트 호출(iOS 제스처 유지)
+      shareOrOverlayIOS(preparedBlob.blob);
+      return;
+    }
+    setSaving(true);
+    renderResultBlob().then((blob) => {
+      setSaving(false);
+      if (!resultRaw) return;
+      preparedBlob = { blob, sig: resultSignature() };
+      shareOrOverlayIOS(blob);
+    }).catch((err) => {
+      setSaving(false);
+      console.warn('[beautycam] save failed', err);
+      toast('저장에 실패했어요. 다시 한 번 눌러 주세요.');
+    });
+  }
+
+  /* 저장: PC·안드로이드는 공유 시트 없이 a[download]로 바로 이미지 저장('사진 앱 공유'는 보조 링크).
+     아이폰·아이패드는 공유 시트(이미지 저장) 또는 앱 안 롱프레스 저장 오버레이만 사용한다. */
   async function onSave(mode) {
     if (saving || !resultRaw) return;
+    if (IS_IOS) { onSaveIOS(); return; }
     setSaving(true);
     try {
       const blob = await renderResultBlob();
@@ -1958,6 +2091,8 @@ void main() {
     retakeBtn.addEventListener('click', closeResult);
     saveBtn.addEventListener('click', () => onSave('file'));
     shareBtn.addEventListener('click', () => onSave('share'));
+    if (iosSaveClose) iosSaveClose.addEventListener('click', () => closeIOSSaveOverlay());
+    if (iosSaveOverlay) iosSaveOverlay.addEventListener('click', (e) => { if (e.target === iosSaveOverlay) closeIOSSaveOverlay(); });
 
     // 도움말
     btnHelp.addEventListener('click', () => { helpModal.hidden = false; });
@@ -1966,10 +2101,19 @@ void main() {
     // 키보드: Esc로 모달 닫기
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (!resultModal.hidden) closeResult();
+        if (iosSaveOverlay && !iosSaveOverlay.hidden) closeIOSSaveOverlay();
+        else if (!resultModal.hidden) closeResult();
         else if (!helpModal.hidden) helpModal.hidden = true;
       }
     });
+  }
+
+  /* v3.1: 아이폰·아이패드는 큰 '저장하기' 하나로 통일 — 보조 '사진 앱 공유' 링크 숨김 · 안내 문구 교체 */
+  function applyIOSSaveUI() {
+    if (!IS_IOS) return;
+    document.body.classList.add('is-ios');
+    if (shareBtn) shareBtn.hidden = true;
+    if (saveHintEl) saveHintEl.innerHTML = "💡 <b>저장하기</b> → <b>'이미지 저장'</b>으로 사진 앱에 바로 저장돼요 (미리보기 화면 X)";
   }
 
   /* ───────────────────────── 서비스워커 ───────────────────────── */
@@ -2005,6 +2149,9 @@ void main() {
       cameraReady: state.cameraReady, resultOpen: state.resultOpen,
     })); },
     get isWebGL() { return !!rendererA.isWebGL; },
+    get isIOS() { return IS_IOS; },
+    get savePrepared() { return !!(resultRaw && preparedBlob && preparedBlob.sig === resultSignature()); },
+    get overlayOpen() { return !!(iosSaveOverlay && !iosSaveOverlay.hidden); },
     get gpu() { return rendererA.gpu; },
     get previewLong() { return previewLong; },
     get previewSize() { return { w: viewCanvas.width, h: viewCanvas.height }; },
@@ -2021,6 +2168,7 @@ void main() {
   /* ───────────────────────── 시작 ───────────────────────── */
   async function init() {
     buildChips();
+    applyIOSSaveUI();
     syncUI();
     switchTab(state.tab, { open: false });
     setSheet(false);

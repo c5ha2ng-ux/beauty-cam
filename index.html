@@ -261,8 +261,19 @@
     <button id="saveBtn" class="btn-primary" type="button">저장하기</button>
   </div>
   <button id="shareBtn" class="link-btn" type="button">사진 앱 공유</button>
-  <p id="saveHint" class="save-hint">💡 <b>저장하기</b>는 누르는 즉시 이미지로 저장돼요 · 아이폰 <b>사진 앱</b>에 바로 넣으려면 <b>사진 앱 공유</b> → <b>이미지 저장</b></p>
+  <p id="saveHint" class="save-hint">💡 <b>저장하기</b>는 누르는 즉시 이미지로 저장돼요 · 공유로 보내려면 <b>사진 앱 공유</b> → <b>이미지 저장</b></p>
   <div id="toast" class="toast" hidden aria-live="polite"></div>
+
+  <!-- 아이폰·인앱 브라우저(공유 시트 미지원)용: 화면 안에서 사진 꾹 눌러 저장 (iOS '미리보기' 페이지 대신) -->
+  <div id="iosSaveOverlay" hidden role="dialog" aria-modal="true" aria-label="사진 앱에 저장">
+    <div class="ios-save-card">
+      <button id="iosSaveClose" class="close-btn" type="button" aria-label="닫기">✕</button>
+      <div class="ios-save-title">사진 앱에 저장</div>
+      <p class="ios-save-guide">사진을 꾹 눌러 → '사진에 저장'을 눌러 주세요</p>
+      <div class="ios-save-imgwrap"><img id="iosSaveImg" alt="저장할 사진"></div>
+      <p class="ios-save-sub">아래쪽 공유 버튼 → '이미지 저장'으로도 저장할 수 있어요</p>
+    </div>
+  </div>
 </div>
 
 <!-- 도움말 모달 -->
@@ -274,7 +285,7 @@
   <div class="help-body">
     <ul class="help-list">
       <li><b>꽉 찬 화면</b> — 카메라 화면이 폰 화면 끝에서 끝까지 꽉 차게 보여요. 저장되는 사진은 화면에 잘린 부분이 아니라 카메라 원본 그대로예요.</li>
-      <li><b>저장하기</b> — 결과 화면에서 <b>저장하기</b>를 누르면 공유 시트 없이 <b>바로 이미지 파일</b>로 저장돼요. 아이폰 <b>사진 앱</b>에 바로 넣고 싶을 때만 아래 작은 <b>사진 앱 공유</b> → <b>이미지 저장</b>을 누르세요.</li>
+      <li><b>저장하기</b> — 결과 화면에서 <b>저장하기</b>를 누르면 바로 저장돼요. PC·안드로이드는 이미지 파일로 바로 저장되고, 아이폰·아이패드는 공유 시트에서 <b>이미지 저장</b>을 누르면 사진 앱에 바로 저장돼요(공유 시트가 없는 앱 안 화면에서는 사진을 꾹 눌러 <b>사진에 저장</b>).</li>
       <li><b>타이머</b> — 화면 왼쪽 위 원형 버튼을 누를 때마다 <b>OFF → 3초 → 5초 → 10초</b>로 바뀌어요. 카운트다운 중 화면을 누르면 취소돼요.</li>
       <li><b>화면 비율</b> — <b>촬영</b> 탭에서 <b>꽉 차게 · 3:4 · 9:16 · 1:1</b>을 고르면 그 비율로 담겨요.</li>
       <li><b>줌</b> — 셔터 위 <b>1× · 1.5× · 2×</b> 필을 누르거나, 화면을 두 손가락으로 벌려 핀치 줌하세요.</li>

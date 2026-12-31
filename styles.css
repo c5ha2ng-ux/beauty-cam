@@ -766,6 +766,58 @@ input[type="range"]::-moz-range-thumb {
 }
 .save-hint b { color: #ffd0dd; font-weight: 800; }
 
+/* ── 아이폰·인앱 브라우저용: 사진 꾹 눌러 저장 오버레이 (iOS '미리보기' 페이지 대신 앱 안에서 안내) ── */
+#iosSaveOverlay {
+  position: fixed; inset: 0;
+  z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(var(--safe-top) + 16px) 14px calc(var(--safe-bottom) + 16px);
+  background: rgba(6, 6, 12, 0.9);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.ios-save-card {
+  position: relative;
+  width: min(100%, 380px);
+  max-height: 100%;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 8px;
+  padding: 16px 14px 12px;
+  border-radius: 24px;
+  background: #18171f;
+  border: 1px solid var(--panel-line);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.ios-save-title {
+  font-size: 16px; font-weight: 800; letter-spacing: -0.02em;
+  padding: 0 48px; text-align: center;
+}
+.ios-save-guide {
+  margin: 0; text-align: center;
+  font-size: 13px; line-height: 1.45; font-weight: 700;
+  color: #ffd0dd;
+}
+.ios-save-imgwrap {
+  flex: 1 1 auto; min-height: 0; width: 100%;
+  display: flex; align-items: center; justify-content: center;
+  padding: 4px 0;
+}
+/* 롱프레스로 iOS '사진에 저장' 메뉴가 뜨도록 터치 콜아웃·선택을 되살린다 */
+#iosSaveImg {
+  display: block;
+  max-width: 100%;
+  max-height: 50vh;
+  border-radius: 14px;
+  -webkit-touch-callout: default;
+  -webkit-user-select: auto; user-select: auto;
+  pointer-events: auto;
+}
+#iosSaveImg:not([src]) { visibility: hidden; }
+.ios-save-sub {
+  margin: 0; text-align: center;
+  font-size: 11px; line-height: 1.4; color: #b7b1c6;
+}
+
 /* 줌 필 (셔터 위 · 도크 상단에 떠 있음) */
 #zoomBar {
   position: absolute; left: 50%;
