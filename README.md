@@ -85,4 +85,4 @@
 - 캡처: 원본 프레임(보정 전)을 보관 → 결과 화면에서 같은 파이프라인으로 미리보기/저장 렌더 → 저장 시 고해상도(최대 4096px, 미리보기와 같은 1회 패스·해상도 비례 반경)로 재렌더 후 JPEG 0.95 — 저장본이 미리보기보다 뭉개지지 않음
 - 설정: v3.5(`v:350`) 이전(v3.4 이하)에 저장된 약한/뿌연 보정값은 무시하고 v3.5 기본값으로 시작(거울·격자·비율 등 토글 설정은 유지)
 - v3 캡처 크롭: 디지털 줌(중앙 1/zoom) → 선택 비율(중앙 크롭) 순서. 하드웨어 zoom 사용 시에는 크롭 없이 원본 해상도 그대로
-- 검증: `work/beautycam_tests/run_tests.py`(Playwright, 290 항목 — v3.5 전용 P(엔진 26)·Q(UX 11) 섹션 포함 · 셸 300초 제한으로 `make_parts.py`로 섹션 묶음 실행 후 결과 병합) · `verify_live.py`(배포 후 라이브 확인, 56 항목) · `probe_v35.py` · `make_v35_compare.py` · `capture_v34_before.py`
+- 검증: `work/beautycam_tests/run_tests.py`(Playwright, 290 항목 — v3.5 전용 P(엔진 26)·Q(UX 11) 섹션 포함 · 셸 300초 제한으로 `make_parts.py`로 섹션 묶음 실행 후 결과 병합) · `verify_live.py`(배포 후 라이브 확인, 54 항목) · `probe_v35.py` · `make_v35_compare.py` · `capture_v34_before.py`
