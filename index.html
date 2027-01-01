@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
-<link rel="stylesheet" href="styles.css?v=340">
+<link rel="stylesheet" href="styles.css?v=350">
 </head>
 <body>
 <div id="app">
@@ -108,8 +108,8 @@
         <div id="filterChips" class="chips" role="radiogroup" aria-label="필터 프리셋"></div>
         <div class="slider-row">
           <label for="presetStrength">필터 강도</label>
-          <input type="range" id="presetStrength" min="0" max="100" step="1" value="30" aria-label="필터 강도">
-          <output id="presetStrengthOut" for="presetStrength">30</output>
+          <input type="range" id="presetStrength" min="0" max="100" step="1" value="70" aria-label="필터 강도">
+          <output id="presetStrengthOut" for="presetStrength">70</output>
         </div>
       </div>
 
@@ -121,13 +121,13 @@
         </div>
         <div class="slider-row">
           <label for="sldSmooth">피부 부드럽게</label>
-          <input type="range" id="sldSmooth" min="0" max="100" step="1" value="16">
-          <output id="outSmooth" for="sldSmooth">16</output>
+          <input type="range" id="sldSmooth" min="0" max="100" step="1" value="46">
+          <output id="outSmooth" for="sldSmooth">46</output>
         </div>
         <div class="slider-row">
           <label for="sldTone">톤업·화사함</label>
-          <input type="range" id="sldTone" min="0" max="100" step="1" value="10">
-          <output id="outTone" for="sldTone">10</output>
+          <input type="range" id="sldTone" min="0" max="100" step="1" value="38">
+          <output id="outTone" for="sldTone">38</output>
         </div>
         <div class="slider-row">
           <label for="sldBright">밝기</label>
@@ -146,13 +146,13 @@
         </div>
         <div class="slider-row">
           <label for="sldSharp">선명도</label>
-          <input type="range" id="sldSharp" min="0" max="50" step="1" value="12">
-          <output id="outSharp" for="sldSharp">12</output>
+          <input type="range" id="sldSharp" min="0" max="50" step="1" value="20">
+          <output id="outSharp" for="sldSharp">20</output>
         </div>
         <div class="slider-row">
           <label for="sldGlow">은은한 글로우</label>
-          <input type="range" id="sldGlow" min="0" max="100" step="1" value="0">
-          <output id="outGlow" for="sldGlow">0</output>
+          <input type="range" id="sldGlow" min="0" max="100" step="1" value="16">
+          <output id="outGlow" for="sldGlow">16</output>
         </div>
       </div>
 
@@ -229,6 +229,9 @@
       <button type="button" class="zoom-btn" data-zoom="1.5" role="radio" aria-checked="false">1.5×</button>
       <button type="button" class="zoom-btn" data-zoom="2" role="radio" aria-checked="false">2×</button>
     </div>
+
+    <!-- v3.5: 현재 적용 중인 보정 프리셋·강도 표시 (카메라 하단 · 작고 깔끔하게) -->
+    <div id="lookInfo" aria-live="off" aria-label="현재 보정"></div>
   </section>
 
   <div id="shotToast" class="shot-toast" hidden aria-live="polite">찰칵! 왼쪽 아래에서 확인·저장</div>
@@ -258,13 +261,13 @@
     <div class="tweak-head">미세 보정</div>
     <div class="slider-row sm">
       <label for="twSmooth">피부</label>
-      <input type="range" id="twSmooth" min="0" max="100" step="1" value="16">
-      <output id="twSmoothOut" for="twSmooth">16</output>
+      <input type="range" id="twSmooth" min="0" max="100" step="1" value="46">
+      <output id="twSmoothOut" for="twSmooth">46</output>
     </div>
     <div class="slider-row sm">
       <label for="twTone">톤업</label>
-      <input type="range" id="twTone" min="0" max="100" step="1" value="10">
-      <output id="twToneOut" for="twTone">10</output>
+      <input type="range" id="twTone" min="0" max="100" step="1" value="38">
+      <output id="twToneOut" for="twTone">38</output>
     </div>
     <div class="slider-row sm">
       <label for="twBright">밝기</label>
@@ -273,8 +276,8 @@
     </div>
     <div class="slider-row sm">
       <label for="twStrength">필터 강도</label>
-      <input type="range" id="twStrength" min="0" max="100" step="1" value="30">
-      <output id="twStrengthOut" for="twStrength">30</output>
+      <input type="range" id="twStrength" min="0" max="100" step="1" value="70">
+      <output id="twStrengthOut" for="twStrength">70</output>
     </div>
   </div>
   <div class="result-actions">
@@ -316,18 +319,19 @@
       <li><b>초점 · 노출</b> — 화면을 톡 누르면 그 자리에 초점 링이 나타나고, 옆의 세로 막대를 위아래로 끌어 노출을 바꿀 수 있어요.</li>
       <li><b>플래시</b> — <b>촬영</b> 탭에서 <b>OFF · 화면 플래시 · 자동</b>을 고르세요. 화면 플래시는 촬영 직전 화면을 밝은 웜화이트로 비춰요.</li>
       <li><b>셔터음 · 수평 레벨</b> — <b>촬영</b> 탭에서 셔터음(찰칵·삐)을 켜고 끌 수 있고, 수평 레벨을 켜면 화면 가운데 수평선이 기울기에 맞춰 기울어요.</li>
-      <li><b>원본 비교</b> — <b>원본</b> 버튼을 꾹 누르고 있는 동안은 보정 전 화면이 보여요.</li>
-      <li><b>실시간 보정</b> — 피부 부드럽게·톤업·밝기·따뜻함·대비·선명도·글로우가 카메라 화면에 바로 적용돼요. 기본은 피부를 살짝만 정돈하고 또렷하게 보여 주며(뿌옇게 뜨지 않아요), <b>선명도</b>를 올리면 더 또렷해져요.</li>
-      <li><b>필터 10종</b> — 아래 <b>필터</b> 탭을 눌러 패널을 펼치고, 필터를 고르고 <b>필터 강도</b>로 느낌을 조절하세요.</li>
+      <li><b>원본 비교</b> — 오른쪽 아래 <b>원본</b> 버튼을 <b>짧게 톡</b> 누르면 원본 화면이 고정돼 보정 전과 후를 천천히 비교할 수 있고, 버튼이 <b>보정</b>으로 바뀌면 다시 톡 눌러 보정 화면으로 돌아와요. <b>길게 꾹</b> 누르고 있으면 누르는 동안만 원본이 보여요.</li>
+      <li><b>실시간 보정</b> — 피부 부드럽게·톤업·밝기·따뜻함·대비·선명도·글로우가 카메라 화면에 바로 적용돼요. 기본은 <b>맑은 생기 70</b>로 피부결을 매끈하게(피부 46) 정리하고 톤업·생기 블러쉬(톤업 38)·또렷함(선명 20)·은은한 글로우(16)를 한눈에 느껴지게 해요. 검은 머리·그림자·블랙은 들뜨지 않아요.</li>
+      <li><b>뷰티 프리셋</b> — <b>맑은 생기</b>(기본) · <b>도자기 피부</b> · <b>복숭아 화사</b> · <b>시크 선명</b>은 색감과 피부 표현이 한눈에 다르게 나와요. 화면 아래에 지금 적용된 프리셋 이름과 강도·보정값이 작게 표시돼요.</li>
+      <li><b>필터 11종</b> — 아래 <b>필터</b> 탭을 눌러 패널을 펼치고, 필터를 고르고 <b>필터 강도</b>로 느낌을 조절하세요.</li>
       <li><b>앨범 사진</b> — 앨범 버튼으로 사진을 불러오면 같은 보정과 비교, 저장을 그대로 쓸 수 있어요. 기본 <b>꽉 채우기</b>, 토글로 <b>전체 맞춤</b>.</li>
       <li><b>사진은 안전하게</b> — 광고 없음·무료, 사진은 서버로 보내지 않고 100% 기기 안에서만 처리돼요.</li>
     </ul>
     <p class="install-hint">📲 아이폰 사파리: 아래 <b>공유</b> 버튼 → <b>홈 화면에 추가</b> → 홈 화면의 <b>뷰티캠</b> 아이콘으로 앱처럼 열려요</p>
-    <p class="app-version" id="appVersion">뷰티캠 v3.4</p>
+    <p class="app-version" id="appVersion">뷰티캠 v3.5</p>
   </div>
 </div>
 
-<!-- v3.3: 앱 안 확인 모달 (confirm() 금지) / v3.4: 뿌연 보정 제거 -->
+<!-- v3.3: 앱 안 확인 모달 (confirm() 금지) / v3.5: 확실한 뷰티보정 업그레이드 -->
 <div id="confirmModal" class="confirm-modal" hidden role="dialog" aria-modal="true" aria-label="확인">
   <div class="confirm-card">
     <div class="confirm-title" id="confirmTitle">전체 비우기</div>
@@ -341,6 +345,6 @@
 
 <div id="errorToast" class="toast global" hidden aria-live="polite"></div>
 
-<script src="app.js?v=340" defer></script>
+<script src="app.js?v=350" defer></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
-/* 뷰티캠 서비스워커 v3.4 — 정적 파일만 다룸 (카메라 스트림·getUserMedia는 건드리지 않음)
- * 캐시 v8: HTML·JS·CSS·manifest는 네트워크 우선(HTTP 캐시도 no-store로 우회) → 새 배포가 첫 실행에 바로 반영,
+/* 뷰티캠 서비스워커 v3.5 — 정적 파일만 다룸 (카메라 스트림·getUserMedia는 건드리지 않음)
+ * 캐시 v9: HTML·JS·CSS·manifest는 네트워크 우선(HTTP 캐시도 no-store로 우회) → 새 배포가 첫 실행에 바로 반영,
  * 네트워크가 끊겼을 때만 캐시 폴백. 아이콘(icons/)만 캐시 우선 유지. */
-const CACHE = 'beautycam-v8';
+const CACHE = 'beautycam-v9';
 const ASSETS = [
   './',
   './index.html',

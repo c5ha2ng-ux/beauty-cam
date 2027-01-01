@@ -673,10 +673,10 @@ input[type="range"]::-moz-range-thumb {
   pointer-events: none;
 }
 
-/* v3.2 연속 촬영 토스트 (뷰파인더 위 · 줌 필 위쪽) */
+/* v3.2 연속 촬영 토스트 (뷰파인더 위 · 보정 표시·줌 필 위쪽) */
 .shot-toast {
   position: fixed;
-  left: 50%; bottom: calc(var(--safe-bottom) + 172px);
+  left: 50%; bottom: calc(var(--safe-bottom) + 198px);
   transform: translateX(-50%);
   z-index: 35;
   background: rgba(20, 20, 30, 0.92);
@@ -1033,6 +1033,34 @@ input[type="range"]::-moz-range-thumb {
   transition: background 0.15s, color 0.15s;
 }
 .zoom-btn.active { background: rgba(255, 255, 255, 0.94); color: #17131f; }
+
+/* v3.5: 현재 적용 중인 보정 프리셋·강도 표시 (카메라 하단 · 줌 필 위에 작고 깔끔하게) */
+#dock > #lookInfo {
+  position: absolute; left: 50%;
+  bottom: calc(100% + 48px);
+  transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 5px;
+  max-width: calc(100vw - 24px);
+  padding: 4px 11px;
+  background: rgba(18, 18, 28, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  color: #fff;
+  font-size: 11px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.35;
+  white-space: nowrap; overflow: hidden;
+  pointer-events: none;
+}
+#dock[data-mode="photo"] > #lookInfo { bottom: calc(100% + 12px); }
+#dock > #lookInfo .li-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.6);
+  flex: 0 0 auto;
+}
+#dock > #lookInfo .li-name { color: #ffe3ec; font-weight: 800; }
+#dock > #lookInfo .li-sub { color: rgba(255, 255, 255, 0.76); font-weight: 600; }
 
 .toast {
   position: fixed;
